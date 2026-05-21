@@ -1,0 +1,1876 @@
+<!DOCTYPE html>
+<html lang="zh-TW" data-lang="zh">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title data-i18n="page_title">智慧演示文稿生成系統</title>
+    <!-- 函式庫 -->
+    <script src="https://cdn.jsdelivr.net/gh/gitbrent/pptxgenjs@3.12.0/dist/pptxgen.bundle.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/mammoth@1.6.0/mammoth.browser.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        html, body {
+            width: 100%;
+            min-height: 100%;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', 'Microsoft JhengHei', 'Noto Sans CJK TC', sans-serif;
+        }
+
+        body {
+            background: linear-gradient(135deg, #0f1722 0%, #1e293b 25%, #2d1b4e 50%, #0f1722 75%, #1e293b 100%);
+            background-attachment: fixed;
+            min-height: 100vh;
+            padding: 24px;
+            position: relative;
+            overflow-x: hidden;
+            color: #e2e8f0;
+        }
+
+        .blob { position: fixed; border-radius: 50%; filter: blur(120px); opacity: 0.1; mix-blend-mode: multiply; animation: blob 7s infinite; z-index: 0; }
+        .blob1 { width: 288px; height: 288px; background: #a855f7; top: 80px; left: 40px; animation-delay: 0s; }
+        .blob2 { width: 288px; height: 288px; background: #3b82f6; top: 160px; right: 40px; animation-delay: 2s; }
+        .blob3 { width: 288px; height: 288px; background: #ec4899; bottom: -32px; left: 50%; animation-delay: 4s; }
+        @keyframes blob {
+            0%, 100% { transform: translate(0, 0) scale(1); }
+            33% { transform: translate(30px, -50px) scale(1.1); }
+            66% { transform: translate(-20px, 20px) scale(0.9); }
+        }
+
+        .container { position: relative; z-index: 10; max-width: 1400px; margin: 0 auto; }
+
+        .lang-toggle {
+            position: fixed; top: 24px; right: 24px; z-index: 100;
+            background: rgba(30, 41, 59, 0.7); backdrop-filter: blur(20px);
+            border: 1px solid rgba(148, 163, 184, 0.3); border-radius: 24px;
+            padding: 8px 4px; display: flex; gap: 4px;
+        }
+        .lang-btn {
+            padding: 6px 14px; border: none; background: transparent;
+            color: #94a3b8; font-size: 13px; font-weight: 600;
+            border-radius: 20px; cursor: pointer; transition: all 0.2s ease;
+        }
+        .lang-btn.active { background: linear-gradient(135deg, #a855f7, #3b82f6); color: white; }
+
+        .header { text-align: center; margin-bottom: 48px; animation: slideDown 0.6s ease-out; padding-top: 40px; }
+        .header-icon {
+            width: 64px; height: 64px;
+            background: linear-gradient(135deg, #a855f7, #3b82f6);
+            border-radius: 50%; display: flex; align-items: center; justify-content: center;
+            margin: 0 auto 16px; box-shadow: 0 20px 40px rgba(168, 85, 247, 0.3); font-size: 32px;
+        }
+        .header h1 { font-size: 44px; color: white; margin-bottom: 12px; font-weight: 700; letter-spacing: -1px; }
+        .header p { font-size: 18px; color: #a5b4fc; }
+        @keyframes slideDown { from { opacity: 0; transform: translateY(-20px); } to { opacity: 1; transform: translateY(0); } }
+
+        .main-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; margin-bottom: 32px; }
+        @media (max-width: 1024px) { .main-grid { grid-template-columns: 1fr; } }
+
+        h2.section-title { font-size: 22px; color: white; margin-bottom: 20px; font-weight: 600; }
+
+        .upload-area { margin-bottom: 20px; }
+        .upload-box {
+            padding: 24px; border: 2px dashed; border-radius: 16px;
+            cursor: pointer; transition: all 0.3s ease; position: relative; overflow: hidden;
+        }
+        .upload-box.mindmap { border-color: #a855f7; background: linear-gradient(135deg, rgba(168, 85, 247, 0.1), rgba(168, 85, 247, 0.05)); }
+        .upload-box.mindmap:hover, .upload-box.mindmap.dragover { border-color: #d946ef; box-shadow: 0 20px 40px rgba(168, 85, 247, 0.2); transform: translateY(-2px); }
+        .upload-box.ipo { border-color: #3b82f6; background: linear-gradient(135deg, rgba(59, 130, 246, 0.1), rgba(59, 130, 246, 0.05)); }
+        .upload-box.ipo:hover, .upload-box.ipo.dragover { border-color: #60a5fa; box-shadow: 0 20px 40px rgba(59, 130, 246, 0.2); transform: translateY(-2px); }
+        .upload-box.python { border-color: #f97316; background: linear-gradient(135deg, rgba(249, 115, 22, 0.1), rgba(249, 115, 22, 0.05)); }
+        .upload-box.python:hover, .upload-box.python.dragover { border-color: #fb923c; box-shadow: 0 20px 40px rgba(249, 115, 22, 0.2); transform: translateY(-2px); }
+        .upload-box.loaded {
+            border-style: solid; border-color: #22c55e !important;
+            background: linear-gradient(135deg, rgba(34, 197, 94, 0.1), rgba(34, 197, 94, 0.05)) !important;
+        }
+        .upload-box input[type="file"] { display: none; }
+
+        .upload-content { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+        .upload-content.hidden { display: none; }
+        .upload-icon { font-size: 32px; height: 40px; display: flex; align-items: center; justify-content: center; }
+        .upload-title { font-size: 17px; font-weight: 600; color: white; }
+        .upload-info { font-size: 13px; color: rgba(255, 255, 255, 0.6); }
+        .upload-formats { font-size: 11px; color: rgba(255, 255, 255, 0.4); margin-top: 2px; }
+
+        .upload-preview { display: none; flex-direction: row; align-items: center; gap: 16px; }
+        .upload-preview.show { display: flex; }
+        .preview-thumb {
+            width: 72px; height: 72px; border-radius: 12px;
+            background: rgba(15, 23, 34, 0.6); display: flex; align-items: center; justify-content: center;
+            font-size: 32px; flex-shrink: 0; overflow: hidden; border: 1px solid rgba(148, 163, 184, 0.2);
+        }
+        .preview-thumb img { width: 100%; height: 100%; object-fit: cover; }
+        .preview-info { flex: 1; min-width: 0; }
+        .preview-filename { color: #22c55e; font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .preview-meta { font-size: 12px; color: rgba(255, 255, 255, 0.5); margin-top: 4px; }
+        .preview-actions { display: flex; gap: 8px; }
+        .preview-btn {
+            width: 36px; height: 36px; border-radius: 8px;
+            background: rgba(51, 65, 85, 0.6); border: 1px solid rgba(148, 163, 184, 0.2);
+            color: white; font-size: 14px; cursor: pointer;
+            display: flex; align-items: center; justify-content: center; transition: all 0.2s ease;
+        }
+        .preview-btn:hover { background: rgba(71, 85, 105, 0.8); transform: scale(1.05); }
+        .preview-btn.remove:hover { background: rgba(239, 68, 68, 0.8); border-color: rgba(239, 68, 68, 0.5); }
+
+        .right-panel { display: flex; flex-direction: column; gap: 20px; }
+        .panel {
+            background: linear-gradient(135deg, rgba(30, 41, 59, 0.5), rgba(51, 65, 85, 0.3));
+            backdrop-filter: blur(20px); border: 1px solid rgba(148, 163, 184, 0.2);
+            border-radius: 16px; padding: 24px;
+        }
+        .panel h3 { font-size: 18px; color: white; margin-bottom: 16px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+
+        .status-item { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid rgba(148, 163, 184, 0.1); }
+        .status-item:last-child { border-bottom: none; margin-bottom: 0; padding-bottom: 0; }
+        .status-left { display: flex; align-items: center; gap: 12px; }
+        .status-icon { font-size: 18px; }
+        .status-label { font-size: 15px; color: white; font-weight: 500; }
+        .status-badge { font-size: 11px; font-weight: 700; padding: 4px 10px; border-radius: 20px; text-transform: uppercase; letter-spacing: 0.5px; }
+        .status-badge.pending { background: rgba(107, 114, 128, 0.2); color: #9ca3af; }
+        .status-badge.done { background: rgba(34, 197, 94, 0.2); color: #22c55e; }
+
+        .progress-bar { width: 100%; height: 10px; background: rgba(51, 65, 85, 0.5); border-radius: 6px; overflow: hidden; border: 1px solid rgba(148, 163, 184, 0.2); margin-top: 16px; }
+        .progress-fill { height: 100%; background: linear-gradient(90deg, #a855f7, #3b82f6, #06b6d4); border-radius: 6px; transition: width 0.3s ease; box-shadow: 0 0 20px rgba(168, 85, 247, 0.4); }
+
+        .theme-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+        @media (max-width: 600px) { .theme-grid { grid-template-columns: repeat(2, 1fr); } }
+        .theme-card { cursor: pointer; border-radius: 10px; padding: 12px 8px; text-align: center; border: 2px solid rgba(148, 163, 184, 0.2); background: rgba(15, 23, 34, 0.4); transition: all 0.25s ease; position: relative; }
+        .theme-card:hover { transform: translateY(-2px); border-color: rgba(148, 163, 184, 0.5); }
+        .theme-card.selected { border-color: #a855f7; background: rgba(168, 85, 247, 0.15); box-shadow: 0 0 0 1px #a855f7, 0 8px 20px rgba(168, 85, 247, 0.25); }
+        .theme-preview { width: 100%; height: 44px; border-radius: 6px; margin-bottom: 8px; border: 1px solid rgba(255, 255, 255, 0.1); display: flex; align-items: flex-end; padding: 4px; gap: 3px; }
+        .theme-preview-bar { flex: 1; border-radius: 2px; background: rgba(255, 255, 255, 0.4); }
+        .theme-name { font-size: 13px; font-weight: 600; color: white; }
+        .theme-desc { font-size: 10px; color: rgba(255, 255, 255, 0.5); margin-top: 2px; }
+
+        .theme-preview.academic { background: linear-gradient(135deg, #f8fafc, #e2e8f0); }
+        .theme-preview.academic .theme-preview-bar { background: #1e40af; }
+        .theme-preview.business { background: linear-gradient(135deg, #1e293b, #334155); }
+        .theme-preview.business .theme-preview-bar { background: #fbbf24; }
+        .theme-preview.minimal { background: #ffffff; }
+        .theme-preview.minimal .theme-preview-bar { background: #18181b; }
+        .theme-preview.creative { background: linear-gradient(135deg, #a855f7, #ec4899); }
+        .theme-preview.creative .theme-preview-bar { background: rgba(255,255,255,0.7); }
+        .theme-preview.tech { background: linear-gradient(135deg, #0f172a, #1e3a8a); }
+        .theme-preview.tech .theme-preview-bar { background: #06b6d4; }
+        .theme-preview.nature { background: linear-gradient(135deg, #d1fae5, #6ee7b7); }
+        .theme-preview.nature .theme-preview-bar { background: #047857; }
+
+        .button-group { display: flex; flex-direction: column; gap: 10px; }
+        button.action-btn { padding: 14px 20px; border: none; border-radius: 12px; font-size: 15px; font-weight: 600; cursor: pointer; transition: all 0.3s ease; display: flex; align-items: center; justify-content: center; gap: 8px; }
+        .btn-generate { background: linear-gradient(135deg, #a855f7, #3b82f6); color: white; box-shadow: 0 10px 30px rgba(168, 85, 247, 0.3); }
+        .btn-generate:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 15px 40px rgba(168, 85, 247, 0.5); }
+        .btn-generate:disabled { opacity: 0.5; cursor: not-allowed; }
+        .btn-download { background: linear-gradient(135deg, #22c55e, #16a34a); color: white; box-shadow: 0 10px 30px rgba(34, 197, 94, 0.3); }
+        .btn-download:hover { transform: translateY(-2px); box-shadow: 0 15px 40px rgba(34, 197, 94, 0.5); }
+        .btn-reset { background: rgba(51, 65, 85, 0.5); border: 1px solid rgba(148, 163, 184, 0.3); color: #cbd5e1; }
+        .btn-reset:hover { background: rgba(51, 65, 85, 0.7); }
+
+        #message-container { position: fixed; top: 80px; right: 24px; z-index: 200; max-width: 360px; }
+        .message { display: flex; align-items: flex-start; gap: 12px; padding: 14px 16px; border-radius: 12px; font-size: 14px; margin-bottom: 12px; animation: slideInRight 0.3s ease-out; backdrop-filter: blur(20px); }
+        @keyframes slideInRight { from { opacity: 0; transform: translateX(20px); } to { opacity: 1; transform: translateX(0); } }
+        .message.success { background: rgba(34, 197, 94, 0.2); border: 1px solid rgba(34, 197, 94, 0.4); color: #86efac; }
+        .message.error { background: rgba(239, 68, 68, 0.2); border: 1px solid rgba(239, 68, 68, 0.4); color: #fca5a5; }
+        .message.info { background: rgba(59, 130, 246, 0.2); border: 1px solid rgba(59, 130, 246, 0.4); color: #93c5fd; }
+        .message-icon { font-size: 18px; flex-shrink: 0; margin-top: 1px; }
+        .message-content { flex: 1; }
+        .message-title { font-weight: 600; margin-bottom: 2px; }
+        .message-text { opacity: 0.85; font-size: 12px; }
+
+        .history-section { margin-top: 32px; }
+        .history-header { display: flex; justify-content: space-between; align-items: center; cursor: pointer; user-select: none; }
+        .history-header h3 { margin: 0; }
+        .history-toggle { font-size: 14px; color: #94a3b8; transition: transform 0.3s ease; }
+        .history-toggle.expanded { transform: rotate(180deg); }
+        .history-list { margin-top: 16px; display: none; flex-direction: column; gap: 10px; }
+        .history-list.show { display: flex; }
+        .history-item { background: rgba(15, 23, 34, 0.4); border: 1px solid rgba(148, 163, 184, 0.2); border-radius: 10px; padding: 14px 16px; display: flex; justify-content: space-between; align-items: center; gap: 12px; transition: all 0.2s ease; }
+        .history-item:hover { background: rgba(15, 23, 34, 0.6); border-color: rgba(148, 163, 184, 0.4); }
+        .history-info { flex: 1; min-width: 0; }
+        .history-title { font-size: 14px; color: white; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .history-meta { font-size: 12px; color: #94a3b8; margin-top: 4px; display: flex; gap: 12px; flex-wrap: wrap; }
+        .history-theme-chip { font-size: 10px; padding: 2px 8px; border-radius: 10px; background: rgba(168, 85, 247, 0.2); color: #c4b5fd; font-weight: 600; }
+        .history-actions { display: flex; gap: 6px; }
+        .history-btn { padding: 6px 12px; background: rgba(51, 65, 85, 0.6); border: 1px solid rgba(148, 163, 184, 0.2); color: white; border-radius: 6px; font-size: 12px; cursor: pointer; transition: all 0.2s ease; }
+        .history-btn:hover { background: rgba(71, 85, 105, 0.8); }
+        .history-btn.danger:hover { background: rgba(239, 68, 68, 0.6); border-color: rgba(239, 68, 68, 0.5); }
+        .history-empty { text-align: center; padding: 24px; color: #64748b; font-size: 14px; }
+
+        .footer { background: linear-gradient(135deg, rgba(30, 41, 59, 0.3), rgba(51, 65, 85, 0.2)); backdrop-filter: blur(20px); border: 1px solid rgba(148, 163, 184, 0.2); border-radius: 16px; padding: 28px; margin-top: 32px; }
+        .footer h3 { font-size: 17px; color: white; margin-bottom: 16px; font-weight: 600; }
+        .footer ol { list-style: none; counter-reset: step; }
+        .footer li { counter-increment: step; color: #cbd5e1; margin-bottom: 10px; display: flex; gap: 12px; font-size: 14px; align-items: flex-start; }
+        .footer li::before { content: counter(step); background: linear-gradient(135deg, #a855f7, #3b82f6); color: white; width: 24px; height: 24px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 11px; flex-shrink: 0; margin-top: 1px; }
+
+        /* === Modal === */
+        .modal-overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0, 0, 0, 0.7); backdrop-filter: blur(8px); z-index: 1000; display: none; align-items: center; justify-content: center; padding: 24px; animation: fadeIn 0.2s ease-out; }
+        .modal-overlay.show { display: flex; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        .modal { background: linear-gradient(135deg, #1e293b, #2d1b4e); border: 1px solid rgba(148, 163, 184, 0.3); border-radius: 20px; padding: 32px; max-width: 680px; width: 100%; max-height: 90vh; overflow-y: auto; box-shadow: 0 30px 60px rgba(0, 0, 0, 0.5); animation: zoomIn 0.3s ease-out; }
+        @keyframes zoomIn { from { opacity: 0; transform: scale(0.95); } to { opacity: 1; transform: scale(1); } }
+        .modal h2 { font-size: 24px; color: white; margin-bottom: 8px; font-weight: 700; }
+        .modal-subtitle { color: #a5b4fc; font-size: 14px; margin-bottom: 24px; }
+
+        .outline-list { display: flex; flex-direction: column; gap: 10px; margin-bottom: 24px; }
+        .outline-item { display: flex; gap: 12px; align-items: center; padding: 12px 14px; background: rgba(15, 23, 34, 0.5); border: 1px solid rgba(148, 163, 184, 0.2); border-radius: 10px; }
+        .outline-number { width: 28px; height: 28px; border-radius: 50%; background: linear-gradient(135deg, #a855f7, #3b82f6); color: white; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; flex-shrink: 0; }
+        .outline-slot-chip { font-size: 10px; padding: 2px 8px; border-radius: 10px; background: rgba(148, 163, 184, 0.2); color: #cbd5e1; font-weight: 600; }
+        .outline-slot-chip.mindmap { background: rgba(168, 85, 247, 0.25); color: #d8b4fe; }
+        .outline-slot-chip.ipo { background: rgba(59, 130, 246, 0.25); color: #93c5fd; }
+        .outline-slot-chip.code { background: rgba(249, 115, 22, 0.25); color: #fdba74; }
+        .outline-slot-chip.cover, .outline-slot-chip.conclusion { background: rgba(34, 197, 94, 0.25); color: #86efac; }
+        .outline-slot-chip.agenda { background: rgba(6, 182, 212, 0.25); color: #67e8f9; }
+        .outline-input { flex: 1; background: transparent; border: none; color: white; font-size: 15px; font-family: inherit; outline: none; padding: 4px 0; min-width: 0; }
+        .outline-input:focus { border-bottom: 1px solid #a855f7; }
+        .outline-remove { width: 28px; height: 28px; border-radius: 6px; background: rgba(51, 65, 85, 0.4); border: none; color: #94a3b8; cursor: pointer; font-size: 14px; transition: all 0.2s ease; }
+        .outline-remove:hover { background: rgba(239, 68, 68, 0.4); color: white; }
+        .outline-add { padding: 10px; background: rgba(168, 85, 247, 0.15); border: 1px dashed rgba(168, 85, 247, 0.4); border-radius: 10px; color: #c4b5fd; cursor: pointer; font-size: 14px; text-align: center; transition: all 0.2s ease; }
+        .outline-add:hover { background: rgba(168, 85, 247, 0.25); border-color: rgba(168, 85, 247, 0.6); }
+
+        .modal-actions { display: flex; gap: 12px; margin-top: 24px; }
+        .modal-actions button { flex: 1; padding: 12px 16px; border: none; border-radius: 10px; font-size: 14px; font-weight: 600; cursor: pointer; transition: all 0.2s ease; }
+        .btn-cancel { background: rgba(51, 65, 85, 0.5); border: 1px solid rgba(148, 163, 184, 0.3); color: #cbd5e1; }
+        .btn-cancel:hover { background: rgba(51, 65, 85, 0.7); }
+        .btn-confirm { background: linear-gradient(135deg, #a855f7, #3b82f6); color: white; }
+        .btn-confirm:hover { transform: translateY(-2px); box-shadow: 0 10px 20px rgba(168, 85, 247, 0.3); }
+
+        /* === Prep (extraction) overlay === */
+        .prep-spinner { width: 60px; height: 60px; border: 5px solid rgba(168, 85, 247, 0.2); border-top-color: #a855f7; border-radius: 50%; animation: spin 1s linear infinite; margin: 0 auto 24px; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .prep-step { font-size: 14px; color: #cbd5e1; padding: 8px 0; display: flex; align-items: center; gap: 8px; }
+        .prep-step.active { color: white; font-weight: 600; }
+        .prep-step.done { color: #22c55e; }
+        .prep-step::before { content: '○'; font-size: 16px; }
+        .prep-step.active::before { content: '◐'; animation: spin 1s linear infinite; }
+        .prep-step.done::before { content: '✓'; }
+
+        /* === Progress animation === */
+        .progress-steps { display: flex; flex-direction: column; gap: 14px; margin-bottom: 24px; }
+        .progress-step { display: flex; align-items: center; gap: 14px; padding: 12px 14px; background: rgba(15, 23, 34, 0.4); border: 1px solid rgba(148, 163, 184, 0.15); border-radius: 10px; transition: all 0.3s ease; }
+        .progress-step.active { background: rgba(168, 85, 247, 0.15); border-color: rgba(168, 85, 247, 0.5); box-shadow: 0 0 20px rgba(168, 85, 247, 0.2); }
+        .progress-step.complete { background: rgba(34, 197, 94, 0.1); border-color: rgba(34, 197, 94, 0.4); }
+        .step-icon { width: 36px; height: 36px; border-radius: 50%; background: rgba(51, 65, 85, 0.6); display: flex; align-items: center; justify-content: center; font-size: 16px; flex-shrink: 0; transition: all 0.3s ease; }
+        .progress-step.active .step-icon { background: linear-gradient(135deg, #a855f7, #3b82f6); animation: pulse 1.5s ease-in-out infinite; }
+        .progress-step.complete .step-icon { background: linear-gradient(135deg, #22c55e, #16a34a); }
+        @keyframes pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.1); } }
+        .step-label { flex: 1; font-size: 14px; color: white; font-weight: 500; }
+        .step-status { font-size: 12px; color: #94a3b8; }
+        .progress-step.complete .step-status { color: #22c55e; }
+        .progress-step.active .step-status { color: #c4b5fd; }
+
+        .big-progress-wrap { text-align: center; margin-bottom: 16px; }
+        .big-progress-percent { font-size: 48px; font-weight: 700; background: linear-gradient(135deg, #a855f7, #3b82f6, #06b6d4); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; font-variant-numeric: tabular-nums; }
+        .big-progress-label { color: #a5b4fc; font-size: 14px; margin-top: 4px; }
+        .big-progress-bar { width: 100%; height: 8px; background: rgba(51, 65, 85, 0.5); border-radius: 4px; overflow: hidden; margin-top: 12px; }
+        .big-progress-fill { height: 100%; background: linear-gradient(90deg, #a855f7, #3b82f6, #06b6d4); width: 0%; transition: width 0.4s ease; box-shadow: 0 0 20px rgba(168, 85, 247, 0.6); }
+    </style>
+</head>
+<body>
+    <div class="blob blob1"></div>
+    <div class="blob blob2"></div>
+    <div class="blob blob3"></div>
+
+    <div class="lang-toggle">
+        <button class="lang-btn active" data-lang-set="zh">中文</button>
+        <button class="lang-btn" data-lang-set="en">EN</button>
+    </div>
+
+    <div id="message-container"></div>
+
+    <div class="container">
+        <div class="header">
+            <div class="header-icon">🧠</div>
+            <h1 data-i18n="title">智慧演示文稿生成系統</h1>
+            <p data-i18n="subtitle">將心智圖、IPO 架構表和 Python 程式碼完整嵌入專業 PPT</p>
+        </div>
+
+        <div class="main-grid">
+            <div class="upload-section">
+                <h2 class="section-title" data-i18n="step1">第一步：上傳檔案</h2>
+
+                <div class="upload-area">
+                    <div class="upload-box mindmap" id="upload-mindmap" data-type="mindmap">
+                        <input type="file" id="mindmap-input" accept=".png,.jpg,.jpeg,.gif,.pdf,.docx" />
+                        <div class="upload-content" id="content-mindmap">
+                            <div class="upload-icon">🧠</div>
+                            <div class="upload-title" data-i18n="file_mindmap">心智圖</div>
+                            <div class="upload-info" data-i18n="click_or_drop">點擊上傳或拖放檔案</div>
+                            <div class="upload-formats">PNG · JPG · PDF · DOCX</div>
+                        </div>
+                        <div class="upload-preview" id="preview-mindmap">
+                            <div class="preview-thumb" id="thumb-mindmap">🧠</div>
+                            <div class="preview-info">
+                                <div class="preview-filename" id="name-mindmap"></div>
+                                <div class="preview-meta" id="meta-mindmap"></div>
+                            </div>
+                            <div class="preview-actions">
+                                <button class="preview-btn" data-action="replace" data-type="mindmap" title="替換">🔄</button>
+                                <button class="preview-btn remove" data-action="remove" data-type="mindmap" title="移除">✕</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="upload-area">
+                    <div class="upload-box ipo" id="upload-ipo" data-type="ipo">
+                        <input type="file" id="ipo-input" accept=".xlsx,.xls,.csv,.docx,.png,.jpg,.jpeg" />
+                        <div class="upload-content" id="content-ipo">
+                            <div class="upload-icon">📊</div>
+                            <div class="upload-title" data-i18n="file_ipo">IPO 架構表</div>
+                            <div class="upload-info" data-i18n="click_or_drop">點擊上傳或拖放檔案</div>
+                            <div class="upload-formats">XLSX · CSV · DOCX · PNG</div>
+                        </div>
+                        <div class="upload-preview" id="preview-ipo">
+                            <div class="preview-thumb" id="thumb-ipo">📊</div>
+                            <div class="preview-info">
+                                <div class="preview-filename" id="name-ipo"></div>
+                                <div class="preview-meta" id="meta-ipo"></div>
+                            </div>
+                            <div class="preview-actions">
+                                <button class="preview-btn" data-action="replace" data-type="ipo" title="替換">🔄</button>
+                                <button class="preview-btn remove" data-action="remove" data-type="ipo" title="移除">✕</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="upload-area">
+                    <div class="upload-box python" id="upload-code" data-type="code">
+                        <input type="file" id="code-input" accept=".py,.ipynb,.txt,.docx" />
+                        <div class="upload-content" id="content-code">
+                            <div class="upload-icon">💻</div>
+                            <div class="upload-title" data-i18n="file_code">Python 程式碼</div>
+                            <div class="upload-info" data-i18n="click_or_drop">點擊上傳或拖放檔案</div>
+                            <div class="upload-formats">.PY · .IPYNB · .TXT · DOCX</div>
+                        </div>
+                        <div class="upload-preview" id="preview-code">
+                            <div class="preview-thumb" id="thumb-code">💻</div>
+                            <div class="preview-info">
+                                <div class="preview-filename" id="name-code"></div>
+                                <div class="preview-meta" id="meta-code"></div>
+                            </div>
+                            <div class="preview-actions">
+                                <button class="preview-btn" data-action="replace" data-type="code" title="替換">🔄</button>
+                                <button class="preview-btn remove" data-action="remove" data-type="code" title="移除">✕</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="right-panel">
+                <div class="panel">
+                    <h3><span>📦</span><span data-i18n="upload_progress">上傳進度</span></h3>
+                    <div class="status-item">
+                        <div class="status-left"><div class="status-icon">🧠</div><div class="status-label" data-i18n="file_mindmap">心智圖</div></div>
+                        <div class="status-badge pending" id="mindmap-badge" data-i18n="pending">待上傳</div>
+                    </div>
+                    <div class="status-item">
+                        <div class="status-left"><div class="status-icon">📊</div><div class="status-label" data-i18n="file_ipo">IPO 架構表</div></div>
+                        <div class="status-badge pending" id="ipo-badge" data-i18n="pending">待上傳</div>
+                    </div>
+                    <div class="status-item">
+                        <div class="status-left"><div class="status-icon">💻</div><div class="status-label" data-i18n="file_code">Python 程式碼</div></div>
+                        <div class="status-badge pending" id="code-badge" data-i18n="pending">待上傳</div>
+                    </div>
+                    <div class="progress-bar"><div class="progress-fill" id="progress-fill" style="width: 0%"></div></div>
+                </div>
+
+                <div class="panel">
+                    <h3><span>🎨</span><span data-i18n="step2">第二步：選擇 PPT 風格</span></h3>
+                    <div class="theme-grid" id="theme-grid"></div>
+                </div>
+
+                <div class="button-group">
+                    <button class="action-btn btn-generate" id="generate-btn" disabled>
+                        <span>📤</span><span data-i18n="btn_generate">生成演示文稿</span>
+                    </button>
+                    <button class="action-btn btn-download" id="download-btn" style="display: none;">
+                        <span>📥</span><span data-i18n="btn_download">下載演示文稿</span>
+                    </button>
+                    <button class="action-btn btn-reset" id="reset-btn" style="display: none;">
+                        <span>🔄</span><span data-i18n="btn_reset">建立新演示文稿</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <div class="panel history-section">
+            <div class="history-header" id="history-toggle-btn">
+                <h3><span>📚</span><span data-i18n="history_title">歷史紀錄</span> <span style="color:#94a3b8;font-size:13px;font-weight:400;" id="history-count">(0)</span></h3>
+                <div class="history-toggle" id="history-arrow">▼</div>
+            </div>
+            <div class="history-list" id="history-list">
+                <div class="history-empty" data-i18n="history_empty">尚無歷史紀錄</div>
+            </div>
+        </div>
+
+        <div class="footer">
+            <h3><span data-i18n="instructions">📖 使用說明</span></h3>
+            <ol>
+                <li data-i18n="ins_1">上傳心智圖（圖片、PDF 或 DOCX，會自動嵌入到 PPT）</li>
+                <li data-i18n="ins_2">上傳 IPO 架構表（Excel、CSV 或 Word，會自動轉為 PPT 表格）</li>
+                <li data-i18n="ins_3">上傳 Python 程式碼（.py、.ipynb 或 .txt，會原文嵌入到 PPT）</li>
+                <li data-i18n="ins_4">選擇 PPT 風格主題</li>
+                <li data-i18n="ins_5">確認自動生成的大綱，可自由編輯/新增/刪除頁面</li>
+                <li data-i18n="ins_6">點擊生成，PPT 會自動下載到本機下載目錄</li>
+            </ol>
+        </div>
+    </div>
+
+    <!-- 檔案解析中 Modal -->
+    <div class="modal-overlay" id="prep-modal">
+        <div class="modal" style="max-width: 460px; text-align: center;">
+            <div class="prep-spinner"></div>
+            <h2 data-i18n="prep_title">🔍 分析檔案內容中</h2>
+            <div class="modal-subtitle" data-i18n="prep_subtitle">正在解析您上傳的檔案，請稍候...</div>
+            <div style="text-align: left; padding: 0 16px;">
+                <div class="prep-step" id="prep-mm" data-i18n="prep_mm">解析心智圖</div>
+                <div class="prep-step" id="prep-ipo" data-i18n="prep_ipo">解析 IPO 架構表</div>
+                <div class="prep-step" id="prep-code" data-i18n="prep_code">解析 Python 程式碼</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 大綱預覽 Modal -->
+    <div class="modal-overlay" id="outline-modal">
+        <div class="modal">
+            <h2 data-i18n="outline_title">📝 確認 PPT 大綱</h2>
+            <div class="modal-subtitle" data-i18n="outline_subtitle">大綱根據檔案內容自動產生，您可以編輯標題、新增或移除頁面</div>
+            <div class="outline-list" id="outline-list"></div>
+            <div class="outline-add" id="outline-add-btn" data-i18n="outline_add">+ 新增頁面</div>
+            <div class="modal-actions">
+                <button class="btn-cancel" id="outline-cancel" data-i18n="btn_back">返回修改</button>
+                <button class="btn-confirm" id="outline-confirm" data-i18n="btn_confirm">確認並生成</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 進度動畫 Modal -->
+    <div class="modal-overlay" id="progress-modal">
+        <div class="modal">
+            <h2 data-i18n="generating_title">⚡ 正在生成演示文稿</h2>
+            <div class="modal-subtitle" data-i18n="generating_subtitle">請稍候，正在處理您的檔案...</div>
+            <div class="big-progress-wrap">
+                <div class="big-progress-percent" id="big-percent">0%</div>
+                <div class="big-progress-label" id="big-label" data-i18n="step_start">準備中</div>
+                <div class="big-progress-bar"><div class="big-progress-fill" id="big-fill"></div></div>
+            </div>
+            <div class="progress-steps" id="progress-steps"></div>
+        </div>
+    </div>
+
+    <script>
+        // ===== i18n =====
+        const i18n = {
+            zh: {
+                page_title: '智慧演示文稿生成系統', title: '智慧演示文稿生成系統',
+                subtitle: '將心智圖、IPO 架構表和 Python 程式碼完整嵌入專業 PPT',
+                step1: '第一步：上傳檔案', step2: '第二步：選擇 PPT 風格',
+                file_mindmap: '心智圖', file_ipo: 'IPO 架構表', file_code: 'Python 程式碼',
+                click_or_drop: '點擊上傳或拖放檔案', upload_progress: '上傳進度',
+                pending: '待上傳', done: '已上傳',
+                btn_generate: '生成演示文稿', btn_download: '下載演示文稿', btn_reset: '建立新演示文稿',
+                btn_back: '返回修改', btn_confirm: '確認並生成',
+                history_title: '歷史紀錄', history_empty: '尚無歷史紀錄', history_clear: '清空',
+                instructions: '📖 使用說明',
+                ins_1: '上傳心智圖（圖片、PDF 或 DOCX，會自動嵌入到 PPT）',
+                ins_2: '上傳 IPO 架構表（Excel、CSV 或 Word，會自動轉為 PPT 表格）',
+                ins_3: '上傳 Python 程式碼（.py、.ipynb 或 .txt，會原文嵌入到 PPT）',
+                ins_4: '選擇 PPT 風格主題',
+                ins_5: '確認自動生成的大綱，可自由編輯/新增/刪除頁面',
+                ins_6: '點擊生成，PPT 會自動下載到本機下載目錄',
+                outline_title: '📝 確認 PPT 大綱',
+                outline_subtitle: '大綱根據檔案內容自動產生，您可以編輯標題、新增或移除頁面',
+                outline_add: '+ 新增頁面',
+                prep_title: '🔍 分析檔案內容中', prep_subtitle: '正在解析您上傳的檔案，請稍候...',
+                prep_mm: '解析心智圖', prep_ipo: '解析 IPO 架構表', prep_code: '分析 Python 程式模組',
+                generating_title: '⚡ 正在生成演示文稿', generating_subtitle: '請稍候，正在處理您的檔案...',
+                step_parse: '解析檔案內容', step_layout: '排版內容到投影片', step_theme: '套用主題與配色',
+                step_render: '渲染投影片元素', step_finalize: '產生 PPTX 檔案', step_done: '完成！',
+                step_start: '準備中', step_waiting: '等待中', step_processing: '處理中...', step_complete: '完成',
+                msg_upload_success_t: '上傳成功', msg_upload_success_x: '{name} 已上傳',
+                msg_removed_t: '已移除', msg_removed_x: '檔案已從清單中移除',
+                msg_invalid_t: '檔案格式錯誤', msg_invalid_x: '請使用支援的格式',
+                msg_generate_done_t: '生成成功', msg_generate_done_x: 'PPTX 已自動下載到您的下載目錄',
+                msg_download_t: '下載開始', msg_download_x: 'PPT 檔案下載中...',
+                msg_reset_t: '已重置', msg_reset_x: '可以開始新的上傳',
+                msg_history_cleared_t: '已清空', msg_history_cleared_x: '歷史紀錄已全部刪除',
+                msg_lib_missing_t: '函式庫未載入', msg_lib_missing_x: '請確認網路連線後重新整理頁面',
+                theme_academic_n: '學術', theme_academic_d: '簡潔典雅',
+                theme_business_n: '商業', theme_business_d: '專業正式',
+                theme_minimal_n: '簡約', theme_minimal_d: '黑白俐落',
+                theme_creative_n: '創意', theme_creative_d: '繽紛活潑',
+                theme_tech_n: '科技', theme_tech_d: '深色未來感',
+                theme_nature_n: '自然', theme_nature_d: '清新柔和',
+                slot_cover: '封面', slot_agenda: '目錄', slot_mindmap: '心智圖',
+                slot_ipo: 'IPO', slot_code: '程式碼', slot_conclusion: '結論', slot_custom: '自訂',
+                outline_cover: '封面 — {name}', outline_agenda: '目錄與摘要',
+                outline_conclusion: '結論與未來展望', outline_new_page: '新頁面',
+                table_truncated: '（資料已截斷，原始檔案共 {n} 列）',
+                cols_truncated: '（顯示前 {n} 欄）',
+                code_truncated: '（顯示前 {n} 行，原始 {total} 行）',
+                file_info_label: '檔案資訊',
+                slide_mm_image_caption: '來源：{name}', slide_ipo_sheet: '工作表：{name}',
+                slide_no_extract: '此格式無法直接擷取內容，請參考來源檔案',
+                // IPO 模組摘要
+                slot_code_overview: '概觀', slot_code_inputs: '輸入', slot_code_processes: '處理', slot_code_outputs: '輸出',
+                code_overview_title: 'IPO 程式模組 — 概觀',
+                code_inputs_title: 'IPO 程式模組 — 輸入模組',
+                code_processes_title: 'IPO 程式模組 — 處理模組',
+                code_outputs_title: 'IPO 程式模組 — 輸出模組',
+                code_imports_label: '📦 匯入的模組',
+                code_no_imports: '（程式碼中未偵測到 import 陳述）',
+                code_stats: '共 {f} 個函式、{c} 個類別、{l} 行程式碼',
+                code_no_funcs: '此程式碼中未偵測到函式或類別',
+                code_no_desc: '（無 docstring 說明）',
+                func_col: '函式 / 類別', desc_col: '功能說明',
+                ipo_generated_note: '※ IPO 架構表由 Python 程式碼自動分析生成',
+                stat_inputs: '輸入模組', stat_processes: '處理模組', stat_outputs: '輸出模組',
+            },
+            en: {
+                page_title: 'Smart Presentation Generator', title: 'Smart Presentation Generator',
+                subtitle: 'Embed your mind maps, IPO charts, and Python code into a polished PPT',
+                step1: 'Step 1: Upload files', step2: 'Step 2: Pick a style',
+                file_mindmap: 'Mind Map', file_ipo: 'IPO Chart', file_code: 'Python Code',
+                click_or_drop: 'Click or drop a file', upload_progress: 'Upload progress',
+                pending: 'Pending', done: 'Uploaded',
+                btn_generate: 'Generate presentation', btn_download: 'Download presentation', btn_reset: 'Start a new one',
+                btn_back: 'Back to edit', btn_confirm: 'Confirm & generate',
+                history_title: 'History', history_empty: 'No history yet', history_clear: 'Clear all',
+                instructions: '📖 How to use',
+                ins_1: 'Upload mind map (image, PDF, or DOCX – auto-embedded)',
+                ins_2: 'Upload IPO chart (Excel, CSV, or Word – auto-converted to table)',
+                ins_3: 'Upload Python code (.py, .ipynb, or .txt – text embedded verbatim)',
+                ins_4: 'Pick a PPT theme',
+                ins_5: 'Review the auto-generated outline — edit / add / remove pages freely',
+                ins_6: 'Click generate — PPT auto-downloads to your downloads folder',
+                outline_title: '📝 Confirm PPT outline',
+                outline_subtitle: 'Outline generated from file content — edit, add, or remove pages',
+                outline_add: '+ Add page',
+                prep_title: '🔍 Analyzing files', prep_subtitle: 'Parsing your uploaded files, please wait...',
+                prep_mm: 'Parse mind map', prep_ipo: 'Parse IPO chart', prep_code: 'Analyze Python modules',
+                generating_title: '⚡ Generating presentation', generating_subtitle: 'Processing your files...',
+                step_parse: 'Parse file contents', step_layout: 'Lay out slide content', step_theme: 'Apply theme & colors',
+                step_render: 'Render slide elements', step_finalize: 'Generate PPTX file', step_done: 'Complete!',
+                step_start: 'Starting', step_waiting: 'Waiting', step_processing: 'Processing...', step_complete: 'Done',
+                msg_upload_success_t: 'Upload successful', msg_upload_success_x: '{name} uploaded',
+                msg_removed_t: 'Removed', msg_removed_x: 'File removed',
+                msg_invalid_t: 'Invalid file', msg_invalid_x: 'Use a supported format',
+                msg_generate_done_t: 'Done', msg_generate_done_x: 'PPTX auto-downloaded to your downloads folder',
+                msg_download_t: 'Download started', msg_download_x: 'PPT file is downloading...',
+                msg_reset_t: 'Reset', msg_reset_x: 'You can start a new upload',
+                msg_history_cleared_t: 'Cleared', msg_history_cleared_x: 'All history removed',
+                msg_lib_missing_t: 'Library not loaded', msg_lib_missing_x: 'Check your connection and reload',
+                theme_academic_n: 'Academic', theme_academic_d: 'Clean & elegant',
+                theme_business_n: 'Business', theme_business_d: 'Professional',
+                theme_minimal_n: 'Minimal', theme_minimal_d: 'Black & white',
+                theme_creative_n: 'Creative', theme_creative_d: 'Vibrant',
+                theme_tech_n: 'Tech', theme_tech_d: 'Dark futuristic',
+                theme_nature_n: 'Nature', theme_nature_d: 'Fresh & soft',
+                slot_cover: 'Cover', slot_agenda: 'Agenda', slot_mindmap: 'Mind Map',
+                slot_ipo: 'IPO', slot_code: 'Code', slot_conclusion: 'Conclusion', slot_custom: 'Custom',
+                outline_cover: 'Cover — {name}', outline_agenda: 'Agenda & Summary',
+                outline_conclusion: 'Conclusion & Future Work', outline_new_page: 'New page',
+                table_truncated: '(Data truncated — {n} rows in original)',
+                cols_truncated: '(Showing first {n} columns)',
+                code_truncated: '(Showing first {n} of {total} lines)',
+                file_info_label: 'File Info',
+                slide_mm_image_caption: 'Source: {name}', slide_ipo_sheet: 'Sheet: {name}',
+                slide_no_extract: 'Cannot extract content from this format; please refer to the source file',
+            }
+        };
+
+        // ===== Themes =====
+        const themes = [
+            { id: 'academic' }, { id: 'business' }, { id: 'minimal' },
+            { id: 'creative' }, { id: 'tech' }, { id: 'nature' },
+        ];
+        const themeConfigs = {
+            academic: { bg: 'FFFFFF', title: '1E40AF', body: '1F2937', accent: '3B82F6', subtle: 'F3F4F6', code: '1E40AF', font: 'Calibri' },
+            business: { bg: '1E293B', title: 'FBBF24', body: 'E2E8F0', accent: 'F59E0B', subtle: '334155', code: 'FBBF24', font: 'Calibri' },
+            minimal:  { bg: 'FFFFFF', title: '18181B', body: '52525B', accent: '000000', subtle: 'F4F4F5', code: '18181B', font: 'Helvetica' },
+            creative: { bg: 'FAF5FF', title: 'A855F7', body: '4C1D95', accent: 'EC4899', subtle: 'F3E8FF', code: 'A855F7', font: 'Verdana' },
+            tech:     { bg: '0F172A', title: '06B6D4', body: 'CBD5E1', accent: '8B5CF6', subtle: '1E293B', code: '06B6D4', font: 'Calibri' },
+            nature:   { bg: 'F0FDF4', title: '047857', body: '064E3B', accent: '10B981', subtle: 'D1FAE5', code: '047857', font: 'Calibri' },
+        };
+
+        // ===== State =====
+        const state = {
+            lang: localStorage.getItem('ppt_lang') || 'zh',
+            files: { mindmap: null, ipo: null, code: null },
+            previews: { mindmap: null, ipo: null, code: null },
+            theme: localStorage.getItem('ppt_theme') || 'academic',
+            extracted: { mindmap: null, ipo: null, code: null },
+            outline: [], outlineMeta: [],
+            generating: false, pptBlob: null, pptFileName: null,
+            history: JSON.parse(localStorage.getItem('ppt_history') || '[]'),
+        };
+
+        // ===== Utils =====
+        const t = (key, vars = {}) => {
+            let s = i18n[state.lang][key] || key;
+            Object.entries(vars).forEach(([k, v]) => { s = s.replace(`{${k}}`, v); });
+            return s;
+        };
+        const formatSize = (b) => b < 1024 ? b + ' B' : b < 1048576 ? (b/1024).toFixed(1) + ' KB' : (b/1048576).toFixed(2) + ' MB';
+        const formatDate = (ts) => {
+            const d = new Date(ts);
+            const pad = (n) => String(n).padStart(2, '0');
+            return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+        };
+        const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+
+        const libs = {
+            pptx:    () => typeof PptxGenJS !== 'undefined',
+            xlsx:    () => typeof XLSX !== 'undefined',
+            mammoth: () => typeof mammoth !== 'undefined',
+            jszip:   () => typeof JSZip !== 'undefined',
+            pdfjs:   () => typeof pdfjsLib !== 'undefined',
+        };
+
+        // ===== File I/O =====
+        function readFileAsText(file) {
+            return new Promise((resolve, reject) => {
+                const r = new FileReader();
+                r.onload = e => resolve(e.target.result);
+                r.onerror = reject;
+                r.readAsText(file);
+            });
+        }
+        function readFileAsDataURL(file) {
+            return new Promise((resolve, reject) => {
+                const r = new FileReader();
+                r.onload = e => resolve(e.target.result);
+                r.onerror = reject;
+                r.readAsDataURL(file);
+            });
+        }
+        function readFileAsArrayBuffer(file) {
+            return new Promise((resolve, reject) => {
+                const r = new FileReader();
+                r.onload = e => resolve(e.target.result);
+                r.onerror = reject;
+                r.readAsArrayBuffer(file);
+            });
+        }
+        function blobToBase64(blob) {
+            return new Promise((resolve, reject) => {
+                const r = new FileReader();
+                r.onload = e => resolve(e.target.result);
+                r.onerror = reject;
+                r.readAsDataURL(blob);
+            });
+        }
+
+        // ===== Lazy load PDF.js =====
+        let pdfjsLoadingPromise = null;
+        function loadPdfJs() {
+            if (libs.pdfjs()) return Promise.resolve();
+            if (pdfjsLoadingPromise) return pdfjsLoadingPromise;
+            pdfjsLoadingPromise = new Promise((resolve, reject) => {
+                const s = document.createElement('script');
+                s.src = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/legacy/build/pdf.min.js';
+                s.onload = () => {
+                    try {
+                        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/legacy/build/pdf.worker.min.js';
+                        resolve();
+                    } catch (e) { reject(e); }
+                };
+                s.onerror = reject;
+                document.head.appendChild(s);
+            });
+            return pdfjsLoadingPromise;
+        }
+
+        // ===== Extractors =====
+        async function extractMindmap(file) {
+            if (!file) return null;
+            const ext = file.name.split('.').pop().toLowerCase();
+            try {
+                if (['png', 'jpg', 'jpeg', 'gif', 'bmp'].includes(ext)) {
+                    return { kind: 'image', dataUrl: await readFileAsDataURL(file), name: file.name };
+                }
+                if (ext === 'pdf') {
+                    await loadPdfJs();
+                    const buf = await readFileAsArrayBuffer(file);
+                    const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
+                    const page = await pdf.getPage(1);
+                    const viewport = page.getViewport({ scale: 2 });
+                    const canvas = document.createElement('canvas');
+                    canvas.width = viewport.width;
+                    canvas.height = viewport.height;
+                    const ctx = canvas.getContext('2d');
+                    await page.render({ canvasContext: ctx, viewport }).promise;
+                    return { kind: 'image', dataUrl: canvas.toDataURL('image/png'), name: file.name, sourceFormat: 'PDF' };
+                }
+                if (ext === 'docx') {
+                    if (libs.jszip()) {
+                        const buf = await readFileAsArrayBuffer(file);
+                        const zip = await JSZip.loadAsync(buf);
+                        const mediaFiles = Object.keys(zip.files).filter(p => /^word\/media\/.*\.(png|jpg|jpeg|gif|bmp)$/i.test(p));
+                        if (mediaFiles.length > 0) {
+                            const blob = await zip.files[mediaFiles[0]].async('blob');
+                            const dataUrl = await blobToBase64(blob);
+                            return { kind: 'image', dataUrl, name: file.name, sourceFormat: 'DOCX' };
+                        }
+                    }
+                    if (libs.mammoth()) {
+                        const buf = await readFileAsArrayBuffer(file);
+                        const result = await mammoth.extractRawText({ arrayBuffer: buf });
+                        const text = (result.value || '').trim();
+                        if (text) return { kind: 'text', content: text, name: file.name };
+                    }
+                }
+            } catch (e) { console.warn('Mindmap extract failed:', e); }
+            return { kind: 'info', name: file.name, size: file.size };
+        }
+
+        async function extractIPO(file) {
+            if (!file) return null;
+            const ext = file.name.split('.').pop().toLowerCase();
+            try {
+                if (['xlsx', 'xls', 'csv'].includes(ext) && libs.xlsx()) {
+                    const buf = await readFileAsArrayBuffer(file);
+                    const wb = XLSX.read(buf, { type: 'array' });
+                    const sheetName = wb.SheetNames[0];
+                    const sheet = wb.Sheets[sheetName];
+                    const aoa = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '', raw: false });
+                    const cleaned = aoa.filter(r => r.some(c => String(c).trim()));
+                    if (cleaned.length > 0) {
+                        return {
+                            kind: 'table',
+                            headers: cleaned[0].map(c => String(c).trim()),
+                            rows: cleaned.slice(1).map(r => r.map(c => String(c))),
+                            sheetName, name: file.name
+                        };
+                    }
+                }
+                if (['png', 'jpg', 'jpeg', 'gif', 'bmp'].includes(ext)) {
+                    return { kind: 'image', dataUrl: await readFileAsDataURL(file), name: file.name };
+                }
+                if (ext === 'docx' && libs.mammoth()) {
+                    const buf = await readFileAsArrayBuffer(file);
+                    const result = await mammoth.extractRawText({ arrayBuffer: buf });
+                    const text = (result.value || '').trim();
+                    if (text) {
+                        const lines = text.split('\n').filter(l => l.trim());
+                        if (lines.length >= 2) {
+                            const splitLine = l => l.split(/\t|\s{2,}/).map(s => s.trim()).filter(Boolean);
+                            const headers = splitLine(lines[0]);
+                            if (headers.length >= 2) {
+                                const rows = lines.slice(1).map(splitLine);
+                                if (rows.some(r => r.length >= 2)) {
+                                    return { kind: 'table', headers, rows, name: file.name };
+                                }
+                            }
+                        }
+                        return { kind: 'text', content: text, name: file.name };
+                    }
+                }
+            } catch (e) { console.warn('IPO extract failed:', e); }
+            return { kind: 'info', name: file.name, size: file.size };
+        }
+
+        async function extractCode(file) {
+            if (!file) return null;
+            const ext = file.name.split('.').pop().toLowerCase();
+            let content = '';
+            let language = 'python';
+            try {
+                if (ext === 'ipynb') {
+                    const text = await readFileAsText(file);
+                    const nb = JSON.parse(text);
+                    if (nb.cells) {
+                        const sources = nb.cells
+                            .filter(c => c.cell_type === 'code')
+                            .map(c => Array.isArray(c.source) ? c.source.join('') : (c.source || ''))
+                            .filter(s => s.trim());
+                        content = sources.join('\n\n# --- 下一個 cell ---\n\n');
+                    } else {
+                        content = text;
+                        language = 'json';
+                    }
+                } else if (['py', 'txt', 'js', 'json', 'md', 'sql', 'sh'].includes(ext)) {
+                    content = await readFileAsText(file);
+                    language = ext;
+                } else if (ext === 'docx' && libs.mammoth()) {
+                    const buf = await readFileAsArrayBuffer(file);
+                    const result = await mammoth.extractRawText({ arrayBuffer: buf });
+                    content = result.value || '';
+                    language = 'text';
+                }
+                if (content) {
+                    const analysis = analyzeCode(content, language);
+                    return { kind: 'code', content, analysis, language, name: file.name };
+                }
+            } catch (e) { console.warn('Code extract failed:', e); }
+            return { kind: 'info', name: file.name, size: file.size };
+        }
+
+        // ===== Python / 程式碼語意分析（regex-based）=====
+        function analyzeCode(content, language) {
+            const lines = content.split('\n');
+            const result = {
+                language,
+                totalLines: lines.length,
+                codeLines: 0, commentLines: 0, blankLines: 0,
+                imports: [], functions: [], classes: [],
+                constants: [], hasMain: false,
+            };
+
+            let inDoc = false, docDelim = '', docBuf = [], pendingDoc = null;
+            const commitDoc = () => {
+                if (pendingDoc) {
+                    pendingDoc.doc = docBuf.join(' ').replace(/\s+/g, ' ').trim();
+                    pendingDoc = null;
+                }
+                docBuf = [];
+            };
+
+            for (let i = 0; i < lines.length; i++) {
+                const raw = lines[i];
+                const line = raw.trim();
+
+                if (!line) { result.blankLines++; continue; }
+
+                // Multi-line docstring continuation
+                if (inDoc) {
+                    const endIdx = line.indexOf(docDelim);
+                    if (endIdx >= 0) {
+                        docBuf.push(line.slice(0, endIdx));
+                        inDoc = false;
+                        commitDoc();
+                    } else {
+                        docBuf.push(line);
+                    }
+                    continue;
+                }
+
+                // Docstring start (immediately after def/class)
+                if (pendingDoc) {
+                    const m = line.match(/^("""|''')(.*)$/);
+                    if (m) {
+                        docDelim = m[1];
+                        const after = m[2];
+                        const closeIdx = after.indexOf(docDelim);
+                        if (closeIdx >= 0) {
+                            docBuf.push(after.slice(0, closeIdx));
+                            commitDoc();
+                        } else {
+                            inDoc = true;
+                            if (after) docBuf.push(after);
+                        }
+                        continue;
+                    } else {
+                        pendingDoc = null;
+                    }
+                }
+
+                if (line.startsWith('#')) { result.commentLines++; continue; }
+                result.codeLines++;
+
+                let m;
+                // import X[, Y, Z as A]
+                if (m = line.match(/^import\s+(.+?)(\s*#.*)?$/)) {
+                    m[1].split(',').forEach(part => {
+                        const name = part.trim().split(/\s+as\s+/)[0].trim();
+                        if (name && !result.imports.includes(name)) result.imports.push(name);
+                    });
+                    continue;
+                }
+                // from X import ...
+                if (m = line.match(/^from\s+([\w.]+)\s+import/)) {
+                    if (!result.imports.includes(m[1])) result.imports.push(m[1]);
+                    continue;
+                }
+                // def name(params) [-> ret]:
+                if (m = line.match(/^(\s*)def\s+(\w+)\s*\(([^)]*)\)(\s*->\s*[\w\[\]., ]+)?:/)) {
+                    const indent = m[1].length;
+                    const fn = {
+                        name: m[2],
+                        params: m[3].trim().replace(/^self\s*,?\s*/, '').replace(/\s+/g, ' '),
+                        returnType: m[4] ? m[4].replace(/^->\s*/, '').trim() : '',
+                        doc: '', returns: '', line: i + 1,
+                        isMethod: indent > 0,
+                    };
+                    result.functions.push(fn);
+                    pendingDoc = fn;
+                    continue;
+                }
+                // class Name[(Base)]:
+                if (m = line.match(/^class\s+(\w+)/)) {
+                    const cls = { name: m[1], doc: '', line: i + 1 };
+                    result.classes.push(cls);
+                    pendingDoc = cls;
+                    continue;
+                }
+                if (line.startsWith('if __name__') && line.includes('__main__')) {
+                    result.hasMain = true;
+                }
+                // Module-level CONSTANT
+                if (raw[0] !== ' ' && raw[0] !== '\t' && (m = line.match(/^([A-Z][A-Z0-9_]+)\s*=/))) {
+                    if (!result.constants.includes(m[1])) result.constants.push(m[1]);
+                }
+            }
+
+            // Pass 2: detect return statements in each function
+            for (let f = 0; f < result.functions.length; f++) {
+                const fn = result.functions[f];
+                const start = fn.line;
+                const end = (f + 1 < result.functions.length) ? result.functions[f + 1].line - 1 : lines.length;
+                for (let i = start; i < end; i++) {
+                    const t = (lines[i] || '').trim();
+                    const r = t.match(/^return(\s+(.+))?$/);
+                    if (r) {
+                        let val = (r[2] || 'None').replace(/#.*$/, '').replace(/\s+/g, ' ').trim();
+                        if (val.length > 50) val = val.slice(0, 47) + '…';
+                        fn.returns = val;
+                        break;
+                    }
+                }
+            }
+            return result;
+        }
+
+        // ===== 從程式分析自動生成 IPO 表 =====
+        function generateIPOFromCode(analysis) {
+            if (!analysis || !analysis.functions || analysis.functions.length === 0) return null;
+            const isZh = state.lang === 'zh';
+            const headers = isZh
+                ? ['模組 / Function', 'Input 輸入', 'Process 處理', 'Output 輸出']
+                : ['Module / Function', 'Input', 'Process', 'Output'];
+            const rows = analysis.functions.map(fn => {
+                const sig = fn.name + '(' + (fn.params ? '…' : '') + ')';
+                const input = fn.params || (isZh ? '（無參數）' : '(no args)');
+                let process = fn.doc;
+                if (!process) {
+                    // Heuristic description from function name
+                    process = describeFunction(fn.name, isZh);
+                }
+                const output = fn.returns || fn.returnType || (isZh ? '無回傳值' : 'None');
+                return [sig, input, process, output];
+            });
+            return { kind: 'generated', headers, rows, sourceName: 'Python 程式碼分析' };
+        }
+
+        function describeFunction(name, isZh) {
+            const n = name.toLowerCase();
+            const map = isZh ? {
+                load: '載入資料', read: '讀取資料', fetch: '擷取資料', get: '取得資料',
+                save: '儲存資料', write: '寫入資料', export: '匯出結果',
+                train: '訓練模型', fit: '擬合模型', predict: '進行預測', evaluate: '評估模型',
+                process: '處理資料', transform: '資料轉換', clean: '清理資料', parse: '解析資料',
+                analyze: '分析資料', compute: '計算', calculate: '計算',
+                plot: '繪製圖表', draw: '繪製圖表', visualize: '視覺化',
+                init: '初始化', setup: '設定環境', config: '組態設定',
+                main: '主程式進入點', run: '執行流程', start: '啟動',
+                test: '測試', validate: '驗證', check: '檢查',
+            } : {
+                load: 'Load data', read: 'Read data', fetch: 'Fetch data', get: 'Get data',
+                save: 'Save data', write: 'Write data', export: 'Export results',
+                train: 'Train model', fit: 'Fit model', predict: 'Make prediction', evaluate: 'Evaluate model',
+                process: 'Process data', transform: 'Transform data', clean: 'Clean data', parse: 'Parse data',
+                analyze: 'Analyze data', compute: 'Compute', calculate: 'Calculate',
+                plot: 'Plot chart', draw: 'Draw chart', visualize: 'Visualize',
+                init: 'Initialize', setup: 'Setup', config: 'Configure',
+                main: 'Main entry point', run: 'Run flow', start: 'Start',
+                test: 'Test', validate: 'Validate', check: 'Check',
+            };
+            for (const key of Object.keys(map)) {
+                if (n.startsWith(key) || n.includes('_' + key) || n.endsWith(key)) {
+                    return map[key];
+                }
+            }
+            return isZh ? `「${name}」功能模組` : `${name} module`;
+        }
+
+        // ===== Chunking =====
+        const LINES_PER_CODE_SLIDE = 26;
+        const ROWS_PER_TABLE_SLIDE = 14;
+        const LINES_PER_TEXT_SLIDE = 16;
+        const MAX_TABLE_COLS = 8;
+
+        function chunkLines(content, perSlide) {
+            const lines = (content || '').split('\n');
+            const out = [];
+            for (let i = 0; i < lines.length; i += perSlide) {
+                out.push({ text: lines.slice(i, i + perSlide).join('\n'), startLine: i + 1, endLine: Math.min(i + perSlide, lines.length), totalLines: lines.length });
+            }
+            return out.length ? out : [{ text: '', startLine: 0, endLine: 0, totalLines: 0 }];
+        }
+        function chunkRows(rows, perSlide) {
+            const out = [];
+            for (let i = 0; i < rows.length; i += perSlide) {
+                out.push({ rows: rows.slice(i, i + perSlide), startRow: i + 1, endRow: Math.min(i + perSlide, rows.length), totalRows: rows.length });
+            }
+            return out.length ? out : [{ rows: [], startRow: 0, endRow: 0, totalRows: 0 }];
+        }
+
+        // ===== Build outline (content-aware) =====
+        function buildOutlineFromExtracted(extracted) {
+            const isZh = state.lang === 'zh';
+            const titles = [], meta = [];
+
+            const coverName = (state.files.mindmap?.name || 'Project').replace(/\.[^.]+$/, '');
+            titles.push(t('outline_cover', { name: coverName }));
+            meta.push({ slot: 'cover' });
+
+            titles.push(t('outline_agenda'));
+            meta.push({ slot: 'agenda' });
+
+            // Mind map
+            const mm = extracted.mindmap;
+            if (mm?.kind === 'image') {
+                titles.push(t('slot_mindmap'));
+                meta.push({ slot: 'mindmap', kind: 'image', chunk: 0 });
+            } else if (mm?.kind === 'text') {
+                const chunks = chunkLines(mm.content, LINES_PER_TEXT_SLIDE);
+                chunks.forEach((_, i) => {
+                    titles.push(chunks.length > 1 ? `${t('slot_mindmap')}（${i+1}/${chunks.length}）` : t('slot_mindmap'));
+                    meta.push({ slot: 'mindmap', kind: 'text', chunk: i, total: chunks.length });
+                });
+            } else {
+                titles.push(t('slot_mindmap'));
+                meta.push({ slot: 'mindmap', kind: 'info', chunk: 0 });
+            }
+
+            // IPO
+            const ipo = extracted.ipo;
+            if (ipo?.kind === 'table' || ipo?.kind === 'generated') {
+                const chunks = chunkRows(ipo.rows, ROWS_PER_TABLE_SLIDE);
+                const labelBase = ipo.kind === 'generated'
+                    ? (isZh ? 'IPO 架構表（程式分析）' : 'IPO Chart (from code)')
+                    : (isZh ? 'IPO 架構表' : 'IPO Chart');
+                chunks.forEach((_, i) => {
+                    titles.push(chunks.length > 1 ? `${labelBase}（${i+1}/${chunks.length}）` : labelBase);
+                    meta.push({ slot: 'ipo', kind: ipo.kind, chunk: i, total: chunks.length });
+                });
+            } else if (ipo?.kind === 'image') {
+                titles.push(`${t('slot_ipo')} ${isZh ? '架構表' : 'Chart'}`);
+                meta.push({ slot: 'ipo', kind: 'image', chunk: 0 });
+            } else if (ipo?.kind === 'text') {
+                const chunks = chunkLines(ipo.content, LINES_PER_TEXT_SLIDE);
+                chunks.forEach((_, i) => {
+                    titles.push(chunks.length > 1 ? `${t('slot_ipo')}（${i+1}/${chunks.length}）` : `${t('slot_ipo')} ${isZh ? '架構表' : 'Chart'}`);
+                    meta.push({ slot: 'ipo', kind: 'text', chunk: i, total: chunks.length });
+                });
+            } else {
+                titles.push(`${t('slot_ipo')} ${isZh ? '架構表' : 'Chart'}`);
+                meta.push({ slot: 'ipo', kind: 'info', chunk: 0 });
+            }
+
+            // Code: overview + module IPO table
+            const code = extracted.code;
+            if (code?.kind === 'code' && code.analysis) {
+                titles.push(isZh ? 'Python 程式碼概覽' : 'Code Overview');
+                meta.push({ slot: 'code', kind: 'overview' });
+                const funcs = code.analysis.functions;
+                if (funcs.length > 0) {
+                    const FUNCS_PER_SLIDE = 6;
+                    const n = Math.ceil(funcs.length / FUNCS_PER_SLIDE);
+                    for (let i = 0; i < n; i++) {
+                        titles.push(n > 1
+                            ? (isZh ? `程式模組 IPO 摘要（${i+1}/${n}）` : `Code Modules IPO (${i+1}/${n})`)
+                            : (isZh ? '程式模組 IPO 摘要' : 'Code Modules (IPO View)'));
+                        meta.push({ slot: 'code', kind: 'modules', chunk: i, total: n });
+                    }
+                }
+            } else {
+                titles.push(`Python ${t('slot_code')}`);
+                meta.push({ slot: 'code', kind: 'info', chunk: 0 });
+            }
+
+            titles.push(t('outline_conclusion'));
+            meta.push({ slot: 'conclusion' });
+
+            return { titles, meta };
+        }
+
+        // ===== UI: messages =====
+        function showMessage(type, title, text) {
+            const c = document.getElementById('message-container');
+            const div = document.createElement('div');
+            div.className = `message ${type}`;
+            const icons = { success: '✓', error: '✕', info: 'ℹ' };
+            div.innerHTML = `<div class="message-icon">${icons[type]}</div><div class="message-content"><div class="message-title">${title}</div><div class="message-text">${text}</div></div>`;
+            c.appendChild(div);
+            setTimeout(() => div.remove(), 3000);
+        }
+
+        // ===== UI: language =====
+        function applyLanguage() {
+            document.documentElement.setAttribute('lang', state.lang === 'zh' ? 'zh-TW' : 'en');
+            document.querySelectorAll('[data-i18n]').forEach(el => {
+                const key = el.getAttribute('data-i18n');
+                if (i18n[state.lang][key]) el.textContent = i18n[state.lang][key];
+            });
+            document.querySelectorAll('.lang-btn').forEach(b => {
+                b.classList.toggle('active', b.getAttribute('data-lang-set') === state.lang);
+            });
+            renderThemeGrid();
+            renderHistory();
+            updateBadges();
+        }
+        document.querySelectorAll('.lang-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                state.lang = btn.getAttribute('data-lang-set');
+                localStorage.setItem('ppt_lang', state.lang);
+                applyLanguage();
+            });
+        });
+
+        // ===== UI: theme grid =====
+        function renderThemeGrid() {
+            const grid = document.getElementById('theme-grid');
+            grid.innerHTML = '';
+            themes.forEach(theme => {
+                const card = document.createElement('div');
+                card.className = `theme-card ${theme.id === state.theme ? 'selected' : ''}`;
+                card.innerHTML = `
+                    <div class="theme-preview ${theme.id}">
+                        <div class="theme-preview-bar" style="height: 30%"></div>
+                        <div class="theme-preview-bar" style="height: 60%"></div>
+                        <div class="theme-preview-bar" style="height: 45%"></div>
+                        <div class="theme-preview-bar" style="height: 75%"></div>
+                    </div>
+                    <div class="theme-name">${t('theme_' + theme.id + '_n')}</div>
+                    <div class="theme-desc">${t('theme_' + theme.id + '_d')}</div>`;
+                card.addEventListener('click', () => {
+                    state.theme = theme.id;
+                    localStorage.setItem('ppt_theme', theme.id);
+                    renderThemeGrid();
+                });
+                grid.appendChild(card);
+            });
+        }
+
+        // ===== UI: file upload =====
+        const fileTypes = ['mindmap', 'ipo', 'code'];
+
+        function getFileIcon(type, file) {
+            const ext = file.name.split('.').pop().toLowerCase();
+            const map = { pdf: '📕', docx: '📄', doc: '📄', xlsx: '📊', xls: '📊', csv: '📈', py: '🐍', ipynb: '📓', txt: '📝', png: '🖼️', jpg: '🖼️', jpeg: '🖼️', gif: '🖼️' };
+            return map[ext] || (type === 'mindmap' ? '🧠' : type === 'ipo' ? '📊' : '💻');
+        }
+
+        function handleFile(type, file) {
+            if (!file) return;
+            const input = document.getElementById((type === 'code' ? 'code' : type) + '-input');
+            if (input.accept) {
+                const accepts = input.accept.split(',').map(s => s.trim().toLowerCase());
+                const ext = '.' + file.name.split('.').pop().toLowerCase();
+                if (!accepts.includes(ext)) {
+                    showMessage('error', t('msg_invalid_t'), t('msg_invalid_x'));
+                    return;
+                }
+            }
+
+            state.files[type] = file;
+            const box = document.getElementById('upload-' + type);
+            box.classList.add('loaded');
+            document.getElementById('content-' + type).classList.add('hidden');
+            const previewEl = document.getElementById('preview-' + type);
+            previewEl.classList.add('show');
+            document.getElementById('name-' + type).textContent = file.name;
+            document.getElementById('meta-' + type).textContent = formatSize(file.size);
+
+            const thumb = document.getElementById('thumb-' + type);
+            if (file.type.startsWith('image/')) {
+                const reader = new FileReader();
+                reader.onload = e => { thumb.innerHTML = `<img src="${e.target.result}" alt="" />`; state.previews[type] = e.target.result; };
+                reader.readAsDataURL(file);
+            } else {
+                thumb.textContent = getFileIcon(type, file);
+                state.previews[type] = null;
+            }
+            updateProgress();
+            updateBadges();
+            showMessage('success', t('msg_upload_success_t'), t('msg_upload_success_x', { name: file.name }));
+        }
+
+        function removeFile(type, silent = false) {
+            state.files[type] = null;
+            state.previews[type] = null;
+            state.extracted[type] = null;
+            const box = document.getElementById('upload-' + type);
+            box.classList.remove('loaded');
+            document.getElementById('content-' + type).classList.remove('hidden');
+            document.getElementById('preview-' + type).classList.remove('show');
+            const input = document.getElementById((type === 'code' ? 'code' : type) + '-input');
+            input.value = '';
+            updateProgress();
+            updateBadges();
+            if (!silent) showMessage('info', t('msg_removed_t'), t('msg_removed_x'));
+        }
+
+        fileTypes.forEach(type => {
+            const box = document.getElementById('upload-' + type);
+            const input = document.getElementById((type === 'code' ? 'code' : type) + '-input');
+            box.addEventListener('click', (e) => {
+                if (e.target.closest('.preview-actions')) return;
+                input.click();
+            });
+            input.addEventListener('change', (e) => { if (e.target.files[0]) handleFile(type, e.target.files[0]); });
+            ['dragenter', 'dragover'].forEach(ev => {
+                box.addEventListener(ev, (e) => { e.preventDefault(); e.stopPropagation(); if (!box.classList.contains('loaded')) box.classList.add('dragover'); });
+            });
+            ['dragleave', 'drop'].forEach(ev => {
+                box.addEventListener(ev, (e) => { e.preventDefault(); e.stopPropagation(); box.classList.remove('dragover'); });
+            });
+            box.addEventListener('drop', (e) => { const f = e.dataTransfer.files[0]; if (f) handleFile(type, f); });
+        });
+
+        document.querySelectorAll('.preview-btn').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const action = btn.getAttribute('data-action');
+                const type = btn.getAttribute('data-type');
+                if (action === 'remove') removeFile(type);
+                else if (action === 'replace') document.getElementById((type === 'code' ? 'code' : type) + '-input').click();
+            });
+        });
+
+        function updateProgress() {
+            const count = Object.values(state.files).filter(f => f !== null).length;
+            document.getElementById('progress-fill').style.width = (count / 3 * 100) + '%';
+            document.getElementById('generate-btn').disabled = count !== 3;
+        }
+
+        function updateBadges() {
+            ['mindmap', 'ipo', 'code'].forEach(key => {
+                const badge = document.getElementById(key + '-badge');
+                if (state.files[key]) { badge.className = 'status-badge done'; badge.textContent = '✓ ' + t('done'); }
+                else { badge.className = 'status-badge pending'; badge.textContent = t('pending'); }
+            });
+        }
+
+        // ===== Outline modal =====
+        function renderOutline() {
+            const list = document.getElementById('outline-list');
+            list.innerHTML = '';
+            state.outline.forEach((title, idx) => {
+                const meta = state.outlineMeta[idx] || { slot: 'custom' };
+                const row = document.createElement('div');
+                row.className = 'outline-item';
+                row.innerHTML = `
+                    <div class="outline-number">${idx + 1}</div>
+                    <span class="outline-slot-chip ${meta.slot}">${t('slot_' + meta.slot)}</span>
+                    <input class="outline-input" type="text" value="${String(title).replace(/"/g, '&quot;')}" data-idx="${idx}" />
+                    <button class="outline-remove" data-idx="${idx}" title="刪除">✕</button>`;
+                list.appendChild(row);
+            });
+            list.querySelectorAll('.outline-input').forEach(inp => {
+                inp.addEventListener('input', (e) => { state.outline[+e.target.getAttribute('data-idx')] = e.target.value; });
+            });
+            list.querySelectorAll('.outline-remove').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const idx = +btn.getAttribute('data-idx');
+                    state.outline.splice(idx, 1);
+                    state.outlineMeta.splice(idx, 1);
+                    renderOutline();
+                });
+            });
+        }
+        document.getElementById('outline-add-btn').addEventListener('click', () => {
+            state.outline.push(t('outline_new_page'));
+            state.outlineMeta.push({ slot: 'custom' });
+            renderOutline();
+        });
+        document.getElementById('outline-cancel').addEventListener('click', () => {
+            document.getElementById('outline-modal').classList.remove('show');
+        });
+        document.getElementById('outline-confirm').addEventListener('click', async () => {
+            document.getElementById('outline-modal').classList.remove('show');
+            await runGeneration();
+        });
+
+        // ===== Generate flow: extract → outline → animate+build =====
+        document.getElementById('generate-btn').addEventListener('click', async () => {
+            if (!state.files.mindmap || !state.files.ipo || !state.files.code) return;
+            if (!libs.pptx()) {
+                showMessage('error', t('msg_lib_missing_t'), t('msg_lib_missing_x'));
+                return;
+            }
+
+            // 1. Open prep modal
+            ['mm', 'ipo', 'code'].forEach(k => {
+                const el = document.getElementById('prep-' + k);
+                el.classList.remove('active', 'done');
+            });
+            document.getElementById('prep-modal').classList.add('show');
+
+            // 2. Extract files sequentially (so user sees progress)
+            try {
+                document.getElementById('prep-mm').classList.add('active');
+                state.extracted.mindmap = await extractMindmap(state.files.mindmap);
+                document.getElementById('prep-mm').classList.remove('active');
+                document.getElementById('prep-mm').classList.add('done');
+
+                document.getElementById('prep-ipo').classList.add('active');
+                state.extracted.ipo = await extractIPO(state.files.ipo);
+                document.getElementById('prep-ipo').classList.remove('active');
+                document.getElementById('prep-ipo').classList.add('done');
+
+                document.getElementById('prep-code').classList.add('active');
+                state.extracted.code = await extractCode(state.files.code);
+                document.getElementById('prep-code').classList.remove('active');
+                document.getElementById('prep-code').classList.add('done');
+
+                // IPO fallback: 若 IPO 萃取失敗但程式分析有函式，從程式自動生成 IPO 表
+                if ((state.extracted.ipo?.kind === 'info' || !state.extracted.ipo) &&
+                    state.extracted.code?.kind === 'code' &&
+                    state.extracted.code.analysis?.functions?.length > 0) {
+                    const generated = generateIPOFromCode(state.extracted.code.analysis);
+                    if (generated) {
+                        state.extracted.ipo = generated;
+                        showMessage('info',
+                            state.lang === 'zh' ? 'IPO 表自動生成' : 'IPO auto-generated',
+                            state.lang === 'zh' ? '已從 Python 程式分析生成 IPO 架構表' : 'IPO chart generated from code analysis'
+                        );
+                    }
+                }
+
+                await sleep(300);
+
+                // 3. Build outline from extracted content
+                const { titles, meta } = buildOutlineFromExtracted(state.extracted);
+                state.outline = titles;
+                state.outlineMeta = meta;
+                renderOutline();
+
+                // 4. Close prep, open outline modal
+                document.getElementById('prep-modal').classList.remove('show');
+                document.getElementById('outline-modal').classList.add('show');
+            } catch (e) {
+                console.error(e);
+                document.getElementById('prep-modal').classList.remove('show');
+                showMessage('error', t('msg_invalid_t'), e.message || 'Failed to parse files');
+            }
+        });
+
+        // ===== Step animation =====
+        const steps = [
+            { key: 'step_parse',    icon: '🔍', target: 20 },
+            { key: 'step_layout',   icon: '📐', target: 40 },
+            { key: 'step_theme',    icon: '🎨', target: 60 },
+            { key: 'step_render',   icon: '✨', target: 85 },
+            { key: 'step_finalize', icon: '💾', target: 98 },
+            { key: 'step_done',     icon: '🎉', target: 100 },
+        ];
+        function renderSteps() {
+            const wrap = document.getElementById('progress-steps');
+            wrap.innerHTML = '';
+            steps.forEach((s, i) => {
+                const el = document.createElement('div');
+                el.className = 'progress-step';
+                el.id = 'step-' + i;
+                el.innerHTML = `<div class="step-icon">${s.icon}</div><div class="step-label">${t(s.key)}</div><div class="step-status">${t('step_waiting')}</div>`;
+                wrap.appendChild(el);
+            });
+        }
+        async function animateProgress() {
+            const fill = document.getElementById('big-fill');
+            const percent = document.getElementById('big-percent');
+            const label = document.getElementById('big-label');
+            let current = 0;
+            for (let i = 0; i < steps.length; i++) {
+                const s = steps[i];
+                document.querySelectorAll('.progress-step').forEach((el, idx) => {
+                    el.classList.remove('active');
+                    if (idx < i) el.classList.add('complete');
+                });
+                const stepEl = document.getElementById('step-' + i);
+                stepEl.classList.add('active');
+                stepEl.querySelector('.step-status').textContent = t('step_processing');
+                label.textContent = t(s.key);
+
+                const start = current, end = s.target, duration = 700 + Math.random() * 500, startTime = performance.now();
+                await new Promise(resolve => {
+                    function step(now) {
+                        const elapsed = now - startTime;
+                        const tr = Math.min(elapsed / duration, 1);
+                        const easeOut = 1 - Math.pow(1 - tr, 3);
+                        const val = start + (end - start) * easeOut;
+                        current = val;
+                        fill.style.width = val + '%';
+                        percent.textContent = Math.round(val) + '%';
+                        if (tr < 1) requestAnimationFrame(step);
+                        else resolve();
+                    }
+                    requestAnimationFrame(step);
+                });
+                stepEl.classList.remove('active');
+                stepEl.classList.add('complete');
+                stepEl.querySelector('.step-status').textContent = t('step_complete');
+                await sleep(120);
+            }
+        }
+
+        // ===== PPTX builder =====
+        function truncateString(s, max) {
+            if (!s) return '';
+            return s.length > max ? s.slice(0, max - 1) + '…' : s;
+        }
+
+        async function buildPPTX() {
+            const pres = new PptxGenJS();
+            pres.layout = 'LAYOUT_WIDE'; // 13.333 x 7.5 inches
+            pres.title = state.outline[0] || 'Presentation';
+            pres.author = state.lang === 'zh' ? '智慧演示文稿生成系統' : 'Smart Presentation Generator';
+            const theme = themeConfigs[state.theme] || themeConfigs.academic;
+            const isZh = state.lang === 'zh';
+            const total = state.outline.length;
+            const footerText = `${state.outline[0] || 'Presentation'} · ${formatDate(Date.now())}`;
+
+            function decorate(slide, idx) {
+                slide.background = { color: theme.bg };
+                slide.addShape(pres.ShapeType.rect, { x: 0, y: 0, w: 13.333, h: 0.12, fill: { color: theme.accent }, line: { color: theme.accent } });
+                if (idx > 0) {
+                    slide.addText(`${idx + 1} / ${total}`, { x: 12.4, y: 7.15, w: 0.8, h: 0.3, fontSize: 9, color: theme.body, fontFace: theme.font, align: 'right' });
+                    slide.addText(footerText, { x: 0.4, y: 7.15, w: 11.5, h: 0.3, fontSize: 9, color: theme.body, fontFace: theme.font });
+                }
+            }
+            function titleBar(slide, title) {
+                slide.addText(title, { x: 0.5, y: 0.4, w: 12.3, h: 0.9, fontSize: 26, bold: true, color: theme.title, fontFace: theme.font });
+                slide.addShape(pres.ShapeType.rect, { x: 0.5, y: 1.3, w: 1.5, h: 0.06, fill: { color: theme.accent }, line: { color: theme.accent } });
+            }
+
+            for (let i = 0; i < total; i++) {
+                const title = state.outline[i] || '';
+                const meta = state.outlineMeta[i] || { slot: 'custom' };
+                const slide = pres.addSlide();
+                try {
+                    decorate(slide, i);
+
+                if (meta.slot === 'cover') {
+                    slide.addText(title, {
+                        x: 0.6, y: 2.3, w: 12.1, h: 1.8,
+                        fontSize: 40, bold: true, color: theme.title, fontFace: theme.font, align: 'center', valign: 'middle'
+                    });
+                    const lines = isZh
+                        ? [`心智圖：${state.files.mindmap.name}`, `IPO 架構：${state.files.ipo.name}`, `Python 程式碼：${state.files.code.name}`]
+                        : [`Mind Map: ${state.files.mindmap.name}`, `IPO Chart: ${state.files.ipo.name}`, `Python Code: ${state.files.code.name}`];
+                    slide.addText(lines.join('\n'), {
+                        x: 0.6, y: 4.3, w: 12.1, h: 1.6,
+                        fontSize: 14, color: theme.body, fontFace: theme.font, align: 'center', paraSpaceAfter: 6
+                    });
+                    slide.addText(formatDate(Date.now()), {
+                        x: 0.6, y: 6.3, w: 12.1, h: 0.4, fontSize: 11, color: theme.accent, fontFace: theme.font, align: 'center', italic: true
+                    });
+                    continue;
+                }
+
+                titleBar(slide, title);
+
+                if (meta.slot === 'agenda') {
+                    const items = state.outline.slice(1).map((s, n) => `${n + 1}. ${s}`);
+                    slide.addText(items.join('\n'), {
+                        x: 0.7, y: 1.7, w: 12.0, h: 5.0,
+                        fontSize: items.length > 14 ? 13 : 16, color: theme.body, fontFace: theme.font, valign: 'top', paraSpaceAfter: 4
+                    });
+                } else if (meta.slot === 'mindmap') {
+                    const mm = state.extracted.mindmap;
+                    if (meta.kind === 'image' && mm?.dataUrl) {
+                        slide.addImage({ data: mm.dataUrl, x: 1.0, y: 1.5, w: 11.3, h: 5.3, sizing: { type: 'contain', w: 11.3, h: 5.3 } });
+                        slide.addText(t('slide_mm_image_caption', { name: mm.name }), {
+                            x: 0.5, y: 6.85, w: 12.3, h: 0.25, fontSize: 9, color: theme.body, fontFace: theme.font, align: 'center', italic: true
+                        });
+                    } else if (meta.kind === 'text' && mm?.content) {
+                        const chunks = chunkLines(mm.content, LINES_PER_TEXT_SLIDE);
+                        const chunk = chunks[meta.chunk];
+                        slide.addText(chunk.text, {
+                            x: 0.7, y: 1.7, w: 12.0, h: 5.0, fontSize: 14, color: theme.body, fontFace: theme.font, valign: 'top'
+                        });
+                    } else {
+                        renderInfoSlide(slide, theme, state.files.mindmap, mm);
+                    }
+                } else if (meta.slot === 'ipo') {
+                    const ipo = state.extracted.ipo;
+                    if ((meta.kind === 'table' || meta.kind === 'generated') && ipo?.rows) {
+                        const chunks = chunkRows(ipo.rows, ROWS_PER_TABLE_SLIDE);
+                        const chunk = chunks[meta.chunk];
+                        const allHeaders = ipo.headers.slice(0, MAX_TABLE_COLS);
+                        const allRows = chunk.rows.map(r => r.slice(0, MAX_TABLE_COLS));
+                        renderTable(pres, slide, theme, allHeaders, allRows, ipo.headers.length, ipo.rows.length, chunk);
+                        if (meta.chunk === 0) {
+                            const subtitle = meta.kind === 'generated'
+                                ? (isZh ? '本表由 Python 程式分析自動生成' : 'Auto-generated from Python code analysis')
+                                : (ipo.sheetName ? t('slide_ipo_sheet', { name: ipo.sheetName }) : '');
+                            if (subtitle) {
+                                slide.addText(subtitle, {
+                                    x: 0.5, y: 1.32, w: 12.3, h: 0.3, fontSize: 10, color: theme.body, fontFace: theme.font, italic: true
+                                });
+                            }
+                        }
+                    } else if (meta.kind === 'image' && ipo?.dataUrl) {
+                        slide.addImage({ data: ipo.dataUrl, x: 1.0, y: 1.5, w: 11.3, h: 5.3, sizing: { type: 'contain', w: 11.3, h: 5.3 } });
+                        slide.addText(t('slide_mm_image_caption', { name: ipo.name }), {
+                            x: 0.5, y: 6.85, w: 12.3, h: 0.25, fontSize: 9, color: theme.body, fontFace: theme.font, align: 'center', italic: true
+                        });
+                    } else if (meta.kind === 'text' && ipo?.content) {
+                        const chunks = chunkLines(ipo.content, LINES_PER_TEXT_SLIDE);
+                        slide.addText(chunks[meta.chunk].text, {
+                            x: 0.7, y: 1.7, w: 12.0, h: 5.0, fontSize: 14, color: theme.body, fontFace: theme.font, valign: 'top'
+                        });
+                    } else {
+                        renderInfoSlide(slide, theme, state.files.ipo, ipo);
+                    }
+                } else if (meta.slot === 'code') {
+                    const code = state.extracted.code;
+                    if (meta.kind === 'overview' && code?.analysis) {
+                        renderCodeOverview(pres, slide, theme, code.analysis, code.name);
+                    } else if (meta.kind === 'modules' && code?.analysis) {
+                        const FUNCS_PER_SLIDE = 6;
+                        const funcs = code.analysis.functions;
+                        const start = meta.chunk * FUNCS_PER_SLIDE;
+                        const slice = funcs.slice(start, start + FUNCS_PER_SLIDE);
+                        renderCodeModules(pres, slide, theme, slice, start, funcs.length);
+                    } else {
+                        renderInfoSlide(slide, theme, state.files.code, code);
+                    }
+                } else if (meta.slot === 'conclusion') {
+                    const body = isZh
+                        ? '• 本專案達成的目標\n• 主要學習與發現\n• 限制與待改進處\n• 未來可延伸的方向\n\n感謝聆聽！'
+                        : '• Goals achieved\n• Key learnings and findings\n• Limitations and improvements\n• Future directions\n\nThank you!';
+                    slide.addText(body, {
+                        x: 0.7, y: 1.7, w: 12.0, h: 5.0, fontSize: 18, color: theme.body, fontFace: theme.font, valign: 'top', paraSpaceAfter: 10
+                    });
+                } else {
+                    // Custom slot
+                    const body = isZh
+                        ? `本頁針對「${title}」進行說明：\n\n• 重點一\n• 重點二\n• 重點三`
+                        : `This slide covers "${title}":\n\n• Key point one\n• Key point two\n• Key point three`;
+                    slide.addText(body, {
+                        x: 0.7, y: 1.7, w: 12.0, h: 5.0, fontSize: 18, color: theme.body, fontFace: theme.font, valign: 'top'
+                    });
+                }
+                } catch (slideErr) {
+                    console.error('Slide', i + 1, 'render failed:', slideErr);
+                    // Fall back to an error placeholder so the deck still builds
+                    slide.addText((isZh ? '本頁渲染失敗：' : 'Slide render failed: ') + (slideErr.message || ''), {
+                        x: 0.5, y: 3.0, w: 12.3, h: 2.0, fontSize: 14, color: 'EF4444', fontFace: theme.font, align: 'center'
+                    });
+                }
+            }
+
+            return await pres.write({ outputType: 'blob' });
+        }
+
+        function renderInfoSlide(slide, theme, file, extracted) {
+            const isZh = state.lang === 'zh';
+            const lines = [
+                `${isZh ? '檔案名稱' : 'File name'}：${file.name}`,
+                `${isZh ? '檔案格式' : 'Format'}：${file.name.split('.').pop().toUpperCase()}`,
+                `${isZh ? '檔案大小' : 'Size'}：${formatSize(file.size)}`,
+                '',
+                t('slide_no_extract'),
+            ];
+            slide.addText(lines.join('\n'), {
+                x: 0.7, y: 1.7, w: 12.0, h: 5.0, fontSize: 16, color: theme.body, fontFace: theme.font, valign: 'top', paraSpaceAfter: 6
+            });
+        }
+
+        // ===== 程式碼概覽渲染 =====
+        function renderCodeOverview(pres, slide, theme, analysis, filename) {
+            const isZh = state.lang === 'zh';
+            // 統計卡片 (top row)
+            const stats = [
+                { label: isZh ? '總行數' : 'Total Lines', value: String(analysis.totalLines) },
+                { label: isZh ? '程式碼' : 'Code', value: String(analysis.codeLines) },
+                { label: isZh ? '註解' : 'Comments', value: String(analysis.commentLines) },
+                { label: isZh ? '函式' : 'Functions', value: String(analysis.functions.length) },
+                { label: isZh ? '類別' : 'Classes', value: String(analysis.classes.length) },
+                { label: isZh ? '主程式' : 'Main', value: analysis.hasMain ? '✓' : '—' },
+            ];
+            const cardW = 1.95, cardH = 1.0, gap = 0.12, startX = 0.5, startY = 1.6;
+            stats.forEach((s, i) => {
+                const x = startX + i * (cardW + gap);
+                slide.addShape(pres.ShapeType.rect, {
+                    x, y: startY, w: cardW, h: cardH,
+                    fill: { color: theme.subtle }, line: { color: theme.subtle }
+                });
+                slide.addText(s.value, {
+                    x, y: startY + 0.1, w: cardW, h: 0.55,
+                    fontSize: 24, bold: true, color: theme.accent, fontFace: theme.font, align: 'center'
+                });
+                slide.addText(s.label, {
+                    x, y: startY + 0.62, w: cardW, h: 0.3,
+                    fontSize: 10, color: theme.body, fontFace: theme.font, align: 'center'
+                });
+            });
+            // 引用模組
+            const importLabel = isZh ? '📦 引用模組' : '📦 Imports';
+            slide.addText(`${importLabel}（${analysis.imports.length}）`, {
+                x: 0.5, y: 2.85, w: 12.3, h: 0.35, fontSize: 14, bold: true, color: theme.title, fontFace: theme.font
+            });
+            const importsText = analysis.imports.length > 0
+                ? analysis.imports.slice(0, 30).join('  ·  ')
+                : (isZh ? '（無引用）' : '(none)');
+            slide.addText(importsText, {
+                x: 0.5, y: 3.25, w: 12.3, h: 1.2, fontSize: 12, color: theme.body, fontFace: 'Consolas', valign: 'top'
+            });
+            // 類別
+            if (analysis.classes.length > 0) {
+                const clsLabel = isZh ? '🏛 類別' : '🏛 Classes';
+                slide.addText(`${clsLabel}（${analysis.classes.length}）`, {
+                    x: 0.5, y: 4.55, w: 12.3, h: 0.35, fontSize: 14, bold: true, color: theme.title, fontFace: theme.font
+                });
+                const clsText = analysis.classes.map(c => c.name + (c.doc ? ` — ${c.doc.slice(0, 50)}` : '')).join('\n');
+                slide.addText(clsText, {
+                    x: 0.5, y: 4.95, w: 12.3, h: 0.8, fontSize: 11, color: theme.body, fontFace: theme.font, valign: 'top'
+                });
+            }
+            // 常數
+            if (analysis.constants.length > 0) {
+                const yPos = analysis.classes.length > 0 ? 5.85 : 4.55;
+                const constLabel = isZh ? '⚙ 常數' : '⚙ Constants';
+                slide.addText(`${constLabel}：${analysis.constants.slice(0, 12).join(', ')}`, {
+                    x: 0.5, y: yPos, w: 12.3, h: 0.35, fontSize: 11, color: theme.body, fontFace: 'Consolas', italic: true
+                });
+            }
+            // 來源檔
+            slide.addText(`${isZh ? '來源' : 'Source'}：${filename}`, {
+                x: 0.5, y: 6.85, w: 12.3, h: 0.25, fontSize: 9, color: theme.body, fontFace: theme.font, italic: true, align: 'right'
+            });
+        }
+
+        // ===== 程式模組 IPO 表渲染 =====
+        function renderCodeModules(pres, slide, theme, funcs, startIdx, totalFuncs) {
+            const isZh = state.lang === 'zh';
+            const headers = isZh
+                ? ['#', '函式 / Function', 'Input', 'Process', 'Output']
+                : ['#', 'Function', 'Input', 'Process', 'Output'];
+            const headerCells = headers.map(h => ({
+                text: h,
+                options: { bold: true, fill: { color: theme.accent }, color: theme.bg === 'FFFFFF' || theme.bg === 'FAF5FF' || theme.bg === 'F0FDF4' ? 'FFFFFF' : '0F172A', align: 'center', valign: 'middle' }
+            }));
+            const tableData = [headerCells];
+            funcs.forEach((fn, i) => {
+                const sig = fn.name + '(' + (fn.params ? '…' : '') + ')';
+                const input = fn.params || (isZh ? '—' : '—');
+                const process = fn.doc || describeFunction(fn.name, isZh);
+                const output = fn.returns || fn.returnType || (isZh ? 'None' : 'None');
+                const rowColor = i % 2 === 0 ? theme.bg : theme.subtle;
+                tableData.push([
+                    { text: String(startIdx + i + 1), options: { color: theme.accent, bold: true, fill: { color: rowColor }, align: 'center', valign: 'middle' } },
+                    { text: truncateString(sig, 38), options: { color: theme.code, fontFace: 'Consolas', bold: true, fill: { color: rowColor } } },
+                    { text: truncateString(input, 50), options: { color: theme.body, fontFace: 'Consolas', fill: { color: rowColor } } },
+                    { text: truncateString(process, 90), options: { color: theme.body, fontFace: theme.font, fill: { color: rowColor } } },
+                    { text: truncateString(output, 40), options: { color: theme.body, fontFace: 'Consolas', fill: { color: rowColor } } },
+                ]);
+            });
+            slide.addTable(tableData, {
+                x: 0.4, y: 1.6, w: 12.5,
+                colW: [0.55, 2.4, 2.6, 4.65, 2.3],
+                fontSize: 10, fontFace: theme.font,
+                border: { type: 'solid', color: theme.subtle, pt: 0.5 },
+                autoPage: false,
+            });
+            // Range indicator
+            if (totalFuncs > funcs.length) {
+                slide.addText(`${startIdx + 1}–${startIdx + funcs.length} / ${totalFuncs} ${isZh ? '個函式' : 'functions'}`, {
+                    x: 0.5, y: 6.85, w: 12.3, h: 0.25, fontSize: 9, color: theme.body, fontFace: theme.font, align: 'right', italic: true
+                });
+            }
+        }
+
+        function renderTable(pres, slide, theme, headers, rows, totalCols, totalRows, chunk) {
+            const tableData = [];
+            // Header row
+            tableData.push(headers.map(h => ({
+                text: truncateString(String(h), 30),
+                options: { bold: true, fill: { color: theme.accent }, color: theme.bg === 'FFFFFF' ? 'FFFFFF' : '0F172A', align: 'center', valign: 'middle' }
+            })));
+            // Body rows
+            rows.forEach((row, idx) => {
+                const cells = row.map(cell => ({
+                    text: truncateString(String(cell), 80),
+                    options: { color: theme.body, fontFace: theme.font, fill: { color: idx % 2 === 0 ? theme.bg : theme.subtle } }
+                }));
+                // Pad to header length
+                while (cells.length < headers.length) cells.push({ text: '', options: { color: theme.body, fontFace: theme.font } });
+                tableData.push(cells);
+            });
+
+            slide.addTable(tableData, {
+                x: 0.5, y: 1.75, w: 12.3,
+                fontSize: rows.length > 10 ? 10 : 11,
+                fontFace: theme.font,
+                border: { type: 'solid', color: theme.subtle, pt: 0.5 },
+                autoPage: false
+            });
+
+            // Truncation notes
+            const notes = [];
+            if (totalCols > MAX_TABLE_COLS) notes.push(t('cols_truncated', { n: MAX_TABLE_COLS }));
+            if (chunk.totalRows > chunk.endRow || chunk.startRow > 1) notes.push(`${chunk.startRow}–${chunk.endRow} / ${totalRows}`);
+            if (notes.length > 0) {
+                slide.addText(notes.join('  ·  '), {
+                    x: 0.5, y: 6.7, w: 12.3, h: 0.3, fontSize: 9, color: theme.body, fontFace: theme.font, align: 'right', italic: true
+                });
+            }
+        }
+
+        // ===== Generate runner =====
+        async function runGeneration() {
+            state.generating = true;
+            renderSteps();
+            document.getElementById('progress-modal').classList.add('show');
+            document.getElementById('big-fill').style.width = '0%';
+            document.getElementById('big-percent').textContent = '0%';
+
+            const buildPromise = buildPPTX().catch(err => { console.error('PPTX build error:', err); state.lastBuildError = err; return null; });
+            await animateProgress();
+            const blob = await buildPromise;
+
+            if (!blob) {
+                document.getElementById('progress-modal').classList.remove('show');
+                const errMsg = state.lastBuildError
+                    ? (state.lastBuildError.message || String(state.lastBuildError)).slice(0, 200)
+                    : (state.lang === 'zh' ? '請檢查網路連線後重試' : 'Please check connection and retry');
+                showMessage('error',
+                    state.lang === 'zh' ? '生成失敗' : 'Generation failed',
+                    errMsg
+                );
+                document.getElementById('generate-btn').disabled = false;
+                state.generating = false;
+                return;
+            }
+
+            const baseTitle = (state.outline[0] || 'presentation').replace(/[/\\?%*:|"<>]/g, '').replace(/\s+/g, '_').slice(0, 50);
+            const filename = `${baseTitle}_${Date.now()}.pptx`;
+            state.pptBlob = blob;
+            state.pptFileName = filename;
+
+            // Auto-download to local downloads folder
+            triggerDownload(blob, filename);
+
+            // Save to history
+            const record = {
+                id: Date.now(), date: formatDate(Date.now()), theme: state.theme,
+                files: { mindmap: state.files.mindmap.name, ipo: state.files.ipo.name, code: state.files.code.name },
+                outline: state.outline.slice(), filename
+            };
+            try {
+                const dataUrl = await blobToBase64(blob);
+                if (dataUrl.length < 2 * 1024 * 1024) record.pptDataUrl = dataUrl;
+            } catch {}
+            state.history.unshift(record);
+            state.history = state.history.slice(0, 5);
+            try {
+                localStorage.setItem('ppt_history', JSON.stringify(state.history));
+            } catch (e) {
+                const slim = state.history.map(({ pptDataUrl, ...rest }) => rest);
+                try { localStorage.setItem('ppt_history', JSON.stringify(slim)); } catch {}
+                state.history = slim;
+            }
+            renderHistory();
+
+            await sleep(400);
+            document.getElementById('progress-modal').classList.remove('show');
+            document.getElementById('generate-btn').style.display = 'none';
+            document.getElementById('download-btn').style.display = 'flex';
+            document.getElementById('reset-btn').style.display = 'flex';
+            showMessage('success', t('msg_generate_done_t'), t('msg_generate_done_x'));
+            state.generating = false;
+        }
+
+        function triggerDownload(blobOrUrl, filename) {
+            const url = (blobOrUrl instanceof Blob) ? URL.createObjectURL(blobOrUrl) : blobOrUrl;
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = filename;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            if (blobOrUrl instanceof Blob) setTimeout(() => URL.revokeObjectURL(url), 1500);
+        }
+
+        document.getElementById('download-btn').addEventListener('click', () => {
+            if (state.pptBlob && state.pptFileName) {
+                triggerDownload(state.pptBlob, state.pptFileName);
+                showMessage('success', t('msg_download_t'), t('msg_download_x'));
+            }
+        });
+
+        document.getElementById('reset-btn').addEventListener('click', () => {
+            fileTypes.forEach(ft => removeFile(ft, true));
+            document.getElementById('generate-btn').style.display = 'flex';
+            document.getElementById('download-btn').style.display = 'none';
+            document.getElementById('reset-btn').style.display = 'none';
+            document.getElementById('generate-btn').disabled = true;
+            state.pptBlob = null;
+            state.pptFileName = null;
+            showMessage('info', t('msg_reset_t'), t('msg_reset_x'));
+        });
+
+        // ===== History =====
+        function renderHistory() {
+            const list = document.getElementById('history-list');
+            const count = document.getElementById('history-count');
+            count.textContent = `(${state.history.length})`;
+            if (state.history.length === 0) {
+                list.innerHTML = `<div class="history-empty">${t('history_empty')}</div>`;
+                return;
+            }
+            list.innerHTML = '';
+            const clearBtn = document.createElement('div');
+            clearBtn.style.cssText = 'display:flex;justify-content:flex-end;margin-bottom:4px;';
+            clearBtn.innerHTML = `<button class="history-btn danger" id="clear-history-btn">🗑️ ${t('history_clear')}</button>`;
+            list.appendChild(clearBtn);
+            clearBtn.querySelector('button').addEventListener('click', () => {
+                state.history = [];
+                localStorage.setItem('ppt_history', '[]');
+                renderHistory();
+                showMessage('info', t('msg_history_cleared_t'), t('msg_history_cleared_x'));
+            });
+            state.history.forEach(item => {
+                const themeName = t('theme_' + item.theme + '_n');
+                const filesShort = `${item.files.mindmap} · ${item.files.ipo} · ${item.files.code}`;
+                const row = document.createElement('div');
+                row.className = 'history-item';
+                row.innerHTML = `
+                    <div class="history-info">
+                        <div class="history-title">${item.outline[0] || filesShort}</div>
+                        <div class="history-meta">
+                            <span>🕐 ${item.date}</span>
+                            <span class="history-theme-chip">${themeName}</span>
+                            <span>📄 ${item.outline.length} ${state.lang === 'zh' ? '頁' : 'slides'}</span>
+                        </div>
+                    </div>
+                    <div class="history-actions">
+                        <button class="history-btn" data-id="${item.id}" data-act="download">⬇</button>
+                    </div>`;
+                row.querySelector('[data-act="download"]').addEventListener('click', () => {
+                    if (item.pptDataUrl) {
+                        triggerDownload(item.pptDataUrl, item.filename || ('presentation_' + item.id + '.pptx'));
+                        showMessage('success', t('msg_download_t'), t('msg_download_x'));
+                    } else {
+                        showMessage('info',
+                            state.lang === 'zh' ? '無法重新下載' : 'Cannot re-download',
+                            state.lang === 'zh' ? '此紀錄未保留檔案內容' : 'File content not retained'
+                        );
+                    }
+                });
+                list.appendChild(row);
+            });
+        }
+
+        document.getElementById('history-toggle-btn').addEventListener('click', () => {
+            document.getElementById('history-list').classList.toggle('show');
+            document.getElementById('history-arrow').classList.toggle('expanded');
+        });
+
+        // ===== Init =====
+        applyLanguage();
+        renderThemeGrid();
+        renderHistory();
+        if (state.history.length > 0) {
+            document.getElementById('history-list').classList.add('show');
+            document.getElementById('history-arrow').classList.add('expanded');
+        }
+    </script>
+</body>
+</html>
