@@ -803,7 +803,8 @@
                 }
                 if (content) {
                     const analysis = analyzeCode(content, language);
-                    return { kind: 'code', content, analysis, language, name: file.name };
+                    const keyFunctions = selectKeyFunctions(analysis, content);
+                    return { kind: 'code', content, analysis, keyFunctions, language, name: file.name };
                 }
             } catch (e) { console.warn('Code extract failed:', e); }
             return { kind: 'info', name: file.name, size: file.size };
@@ -955,6 +956,65 @@
             return { kind: 'generated', headers, rows, sourceName: 'Python 程式碼分析' };
         }
 
+        // ===== 萃取函式 body（依縮排判定範圍）=====
+        function getFunctionBody(content, fn, nextFnLine) {
+            const lines = content.split('\n');
+            const totalLines = lines.length;
+            const startIdx = fn.line - 1;
+            const defLine = lines[startIdx] || '';
+            const defIndent = (defLine.match(/^\s*/) || [''])[0].length;
+            let endIdx = nextFnLine ? nextFnLine - 1 : totalLines;
+            for (let i = startIdx + 1; i < endIdx; i++) {
+                const line = lines[i] || '';
+                if (!line.trim()) continue;
+                const indent = (line.match(/^\s*/) || [''])[0].length;
+                if (indent <= defIndent) { endIdx = i; break; }
+            }
+            while (endIdx > startIdx + 1 && !(lines[endIdx - 1] || '').trim()) endIdx--;
+            return {
+                body: lines.slice(startIdx, endIdx).join('\n'),
+                bodyLineCount: endIdx - startIdx
+            };
+        }
+
+        // ===== 挑選重點函式（去除 dunder、優先有 docstring 與較大者）=====
+        function selectKeyFunctions(analysis, content) {
+            const enriched = analysis.functions.map((fn, idx) => {
+                const next = analysis.functions[idx + 1];
+                const { body, bodyLineCount } = getFunctionBody(content, fn, next?.line);
+                return { ...fn, body, bodyLineCount };
+            });
+            const scored = enriched.map(fn => {
+                let score = 0;
+                if (fn.doc) score += 10;
+                if (fn.bodyLineCount >= 4) score += 5;
+                if (fn.bodyLineCount >= 8) score += 3;
+                if (fn.name.startsWith('__')) score -= 15;
+                if (fn.returns && fn.returns !== 'None') score += 3;
+                if (fn.params) score += 2;
+                return { fn, score };
+            });
+            scored.sort((a, b) => b.score - a.score);
+            let keyFns = scored.filter(s => s.score > 0).slice(0, 6).map(s => s.fn);
+            if (keyFns.length === 0 && enriched.length > 0) keyFns = enriched.slice(0, Math.min(3, enriched.length));
+            keyFns.sort((a, b) => a.line - b.line); // logical order
+
+            // 若有 if __name__ == '__main__' 區塊，補一個合成「函式」放最後
+            if (analysis.hasMain) {
+                const lines = content.split('\n');
+                const mainIdx = lines.findIndex(l => l.trim().startsWith('if __name__'));
+                if (mainIdx >= 0) {
+                    const mainBody = lines.slice(mainIdx).join('\n');
+                    keyFns.push({
+                        name: '__main__', params: '', doc: state.lang === 'zh' ? '主程式進入點' : 'Main entry point',
+                        body: mainBody, bodyLineCount: lines.length - mainIdx,
+                        returns: '', line: mainIdx + 1, _synthetic: true,
+                    });
+                }
+            }
+            return keyFns;
+        }
+
         function describeFunction(name, isZh) {
             const n = name.toLowerCase();
             const map = isZh ? {
@@ -1061,7 +1121,7 @@
                 meta.push({ slot: 'ipo', kind: 'info', chunk: 0 });
             }
 
-            // Code: overview + module IPO table
+            // Code: overview + module IPO table + 重點程式碼
             const code = extracted.code;
             if (code?.kind === 'code' && code.analysis) {
                 titles.push(isZh ? 'Python 程式碼概覽' : 'Code Overview');
@@ -1077,6 +1137,19 @@
                         meta.push({ slot: 'code', kind: 'modules', chunk: i, total: n });
                     }
                 }
+                // 重點程式碼：每個重要函式一張投影片（過長則分頁）
+                const KEY_LINES_PER_SLIDE = 24;
+                const keyFns = code.keyFunctions || [];
+                keyFns.forEach((fn, fnIdx) => {
+                    const bodyChunks = chunkLines(fn.body, KEY_LINES_PER_SLIDE);
+                    bodyChunks.forEach((_, ci) => {
+                        const partLabel = bodyChunks.length > 1 ? `（${ci+1}/${bodyChunks.length}）` : '';
+                        titles.push(isZh
+                            ? `重點程式碼 — ${fn.name}()${partLabel}`
+                            : `Key Code — ${fn.name}()${partLabel}`);
+                        meta.push({ slot: 'code', kind: 'keycode', funcIdx: fnIdx, chunk: ci, totalChunks: bodyChunks.length });
+                    });
+                });
             } else {
                 titles.push(`Python ${t('slot_code')}`);
                 meta.push({ slot: 'code', kind: 'info', chunk: 0 });
@@ -1527,6 +1600,15 @@
                         const start = meta.chunk * FUNCS_PER_SLIDE;
                         const slice = funcs.slice(start, start + FUNCS_PER_SLIDE);
                         renderCodeModules(pres, slide, theme, slice, start, funcs.length);
+                    } else if (meta.kind === 'keycode' && code?.keyFunctions) {
+                        const fn = code.keyFunctions[meta.funcIdx];
+                        if (fn) {
+                            const bodyChunks = chunkLines(fn.body, 24);
+                            const chunk = bodyChunks[meta.chunk] || bodyChunks[0];
+                            renderKeyCode(pres, slide, theme, fn, chunk.text, meta.chunk, meta.totalChunks);
+                        } else {
+                            renderInfoSlide(slide, theme, state.files.code, code);
+                        }
                     } else {
                         renderInfoSlide(slide, theme, state.files.code, code);
                     }
@@ -1637,6 +1719,47 @@
         }
 
         // ===== 程式模組 IPO 表渲染 =====
+        // ===== 重點程式碼渲染（單一函式 body + IPO 摘要）=====
+        function renderKeyCode(pres, slide, theme, fn, chunkText, chunkIdx, totalChunks) {
+            const isZh = state.lang === 'zh';
+            // 說明列
+            const desc = fn.doc || (isZh ? `${fn.name} 功能模組` : `${fn.name} module`);
+            slide.addText((isZh ? '📌 ' : '📌 ') + desc, {
+                x: 0.5, y: 1.32, w: 12.3, h: 0.35,
+                fontSize: 12, color: theme.body, fontFace: theme.font, italic: true
+            });
+            // 程式碼區塊底色
+            slide.addShape(pres.ShapeType.rect, {
+                x: 0.5, y: 1.75, w: 12.3, h: 4.5,
+                fill: { color: theme.subtle }, line: { color: theme.subtle }
+            });
+            // 程式碼本體
+            slide.addText(chunkText, {
+                x: 0.7, y: 1.85, w: 11.9, h: 4.3,
+                fontSize: 10, color: theme.code, fontFace: 'Consolas', valign: 'top'
+            });
+            // 分頁指示
+            if (totalChunks > 1) {
+                slide.addText(`${chunkIdx + 1} / ${totalChunks}`, {
+                    x: 11.0, y: 1.78, w: 1.3, h: 0.25,
+                    fontSize: 9, color: theme.body, fontFace: 'Consolas', align: 'right'
+                });
+            }
+            // 底部 IPO 摘要列
+            const ipoLine = isZh
+                ? `Input：${fn.params || '—'}    │    Output：${fn.returns || '無回傳'}`
+                : `Input: ${fn.params || '—'}    │    Output: ${fn.returns || 'None'}`;
+            slide.addShape(pres.ShapeType.rect, {
+                x: 0.5, y: 6.4, w: 12.3, h: 0.45,
+                fill: { color: theme.accent }, line: { color: theme.accent }
+            });
+            const hdrText = (theme.bg === 'FFFFFF' || theme.bg === 'FAF5FF' || theme.bg === 'F0FDF4') ? 'FFFFFF' : '0F172A';
+            slide.addText(ipoLine, {
+                x: 0.5, y: 6.42, w: 12.3, h: 0.4,
+                fontSize: 11, color: hdrText, fontFace: 'Consolas', align: 'center', bold: true, valign: 'middle'
+            });
+        }
+
         function renderCodeModules(pres, slide, theme, funcs, startIdx, totalFuncs) {
             const isZh = state.lang === 'zh';
             const headers = isZh
